@@ -1,0 +1,13 @@
+name = "go-scan"
+version = "1.0.0"
+category = "triage"
+description = "Binary file triage and analysis tool"
+language = "go"
+entrypoint = "go-scan"
+args = ["target"]
+
+[build_cmd]
+cmd = "go build -o go-scan main.go"
+
+[doctor_cmd]
+cmd = "./go-scan --doctor"

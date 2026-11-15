@@ -1,0 +1,13 @@
+name = "python-audit"
+version = "1.0.0"
+category = "triage"
+description = "Python file auditor and decoder"
+language = "python"
+entrypoint = "run.py"
+args = ["target"]
+
+[build_cmd]
+cmd = "echo 'No build needed for Python plugins'"
+
+[doctor_cmd]
+cmd = "./doctor-check.py"
