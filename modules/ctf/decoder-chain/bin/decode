@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""decoder-chain — CTF module for imi-core.
+
+Recursive decoder for Base64, Base32, hex, URL encoding, ROT13, reverse, and
+single-byte XOR. Searches decoded artifacts for the supplied flag regex.
+This is a demonstration CTF module that operates entirely on strings/paths.
+"""
+
+import base64
+import binascii
+import json
+import re
+import sys
+import urllib.parse
+
+ROT13_TABLE = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm",
+)
+PRINTABLE = re.compile(r"^[\x20-\x7e]+$")
+
+
+def decode_once(text):
+    candidates = []
+    stripped = text.strip()
+
+    # Base64
+    try:
+        padded = stripped + "=" * ((4 - len(stripped) % 4) % 4)
+        decoded = base64.b64decode(padded, validate=True)
+        candidates.append(("base64", decoded.decode("utf-8", errors="replace")))
+    except (binascii.Error, ValueError):
+        pass
+
+    # Base32
+    try:
+        padded = stripped.upper() + "=" * ((8 - len(stripped.upper()) % 8) % 8)
+        decoded = base64.b32decode(padded, casefold=True)
+        candidates.append(("base32", decoded.decode("utf-8", errors="replace")))
+    except (binascii.Error, ValueError):
+        pass
+
+    # Hex
+    try:
+        if len(stripped) % 2 == 0:
+            decoded = bytes.fromhex(stripped)
+            candidates.append(("hex", decoded.decode("utf-8", errors="replace")))
+    except ValueError:
+        pass
+
+    # URL
+    decoded = urllib.parse.unquote(stripped)
+    if decoded != stripped:
+        candidates.append(("url", decoded))
+
+    # ROT13
+    candidates.append(("rot13", stripped.translate(ROT13_TABLE)))
+
+    # Reverse
+    candidates.append(("reverse", stripped[::-1]))
+
+    # Single-byte XOR: keep printable results with high ASCII ratio.
+    try:
+        raw = stripped.encode("latin-1", errors="replace")
+        for key in range(1, 256):
+            out = bytes(b ^ key for b in raw)
+            try:
+                text_out = out.decode("ascii")
+            except UnicodeDecodeError:
+                continue
+            if PRINTABLE.match(text_out) and sum(
+                c.isprintable() for c in text_out
+            ) / max(1, len(text_out)) > 0.85:
+                candidates.append((f"xor(0x{key:02x})", text_out))
+    except Exception:
+        pass
+
+    return candidates
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "decoder-chain")
+    config = payload.get("config", {}) or {}
+    target_obj = payload.get("target", {}) or {}
+    value = target_obj.get("value") or ""
+    flag_regex = target_obj.get("flag_regex") or config.get("flag_regex")
+    max_depth = int(config.get("depth", 6))
+
+    findings = []
+    pattern = re.compile(flag_regex) if flag_regex else None
+
+    if value:
+        # If value is a readable file, read its first 8 KiB; otherwise treat as string.
+        try:
+            with open(value, "r", encoding="utf-8", errors="replace") as f:
+                seed = f.read(8192)
+        except OSError:
+            seed = value
+
+        # Collect candidate strings (lines plus the whole trimmed seed).
+        seeds = [s.strip() for s in seed.splitlines() if len(s.strip()) >= 6]
+        if seed.strip() not in seeds:
+            seeds.insert(0, seed.strip())
+
+        seen = set()
+        explored = 0
+        frontier = [(text, []) for text in seeds[:20]]
+        while frontier and explored < 200:
+            text, chain = frontier.pop(0)
+            if text in seen:
+                continue
+            seen.add(text)
+            explored += 1
+
+            if pattern:
+                match = pattern.search(text)
+                if match:
+                    findings.append({
+                        "id": f"DEC-FLAG-{len(findings) + 1:03d}",
+                        "severity": "critical",
+                        "title": "Flag pattern matched in decoded artifact",
+                        "description": "Recursive decoding produced a string matching the flag regex.",
+                        "evidence": {
+                            "observed": match.group(0)[:200],
+                            "extra": {"chain": " -> ".join(chain) or "raw"},
+                        },
+                        "recommendation": "Submit the matched flag to the CTF platform.",
+                        "remediation": {"supported": False, "kind": "none"},
+                        "tags": ["ctf", "decoder", "flag"],
+                    })
+
+            if len(chain) >= max_depth:
+                continue
+            for label, decoded in decode_once(text):
+                if decoded and decoded != text and len(decoded) < 8192:
+                    frontier.append((decoded, chain + [label]))
+
+        if not findings:
+            findings.append({
+                "id": "DEC-001",
+                "severity": "info",
+                "title": "Decoder chain completed",
+                "description": f"Explored {explored} artifact(s) with no flag match.",
+                "evidence": {"observed": f"depth={max_depth}, regex={flag_regex or 'none'}"},
+                "recommendation": "Try a different flag format or deeper search.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["ctf", "decoder"],
+            })
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "ok",
+        "findings": findings,
+        "errors": [],
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

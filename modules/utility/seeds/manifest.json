@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "seeds",
+  "version": "0.1.0",
+  "name": "Seeds Service Check",
+  "description": "Read-only availability check for the Seeds_2 self-hosted file-sharing service",
+  "type": "utility",
+  "entrypoint": "./bin/seeds-module",
+  "category": "utility",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}, {"os": "windows"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 10000,
+  "tags": ["utility", "self-hosted", "network"],
+  "runner": "native"
+}

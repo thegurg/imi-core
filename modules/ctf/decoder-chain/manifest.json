@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "decoder-chain",
+  "version": "0.1.0",
+  "name": "Decoder Chain",
+  "description": "Recursive Base64/Base32/hex/URL/ROT13/XOR decoder with flag search",
+  "type": "ctf",
+  "entrypoint": "./bin/decode",
+  "category": "ctf",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["ctf", "decoder", "crypto"],
+  "runner": "native"
+}

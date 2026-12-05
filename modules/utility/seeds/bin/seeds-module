@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""seeds — utility bridge module for imi-core.
+
+Checks the local Seeds_2 self-hosted file-sharing service and reports its
+status. Read-only: it never starts, stops, or modifies the service.
+"""
+
+import json
+import socket
+import sys
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "seeds")
+    config = payload.get("config", {}) or {}
+    host = config.get("host", "127.0.0.1")
+    port = int(config.get("port", 8080))
+    timeout = float(config.get("timeout", 2))
+
+    findings = []
+    errors = []
+
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            findings.append({
+                "id": "SEEDS-001",
+                "severity": "info",
+                "title": "Seeds service is reachable",
+                "description": f"A TCP service is listening on {host}:{port}.",
+                "evidence": {"observed": f"{host}:{port} open"},
+                "expected": "authorized local service only",
+                "actual": f"{host}:{port} reachable",
+                "recommendation": "Confirm this is the intended Seeds_2 instance and restrict it to trusted networks.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["utility", "self-hosted", "network"],
+            })
+        status = "ok"
+    except (OSError, ValueError) as exc:
+        errors.append({
+            "code": "SERVICE_UNREACHABLE",
+            "message": f"{host}:{port} not reachable: {exc}",
+            "recoverable": True,
+        })
+        status = "warning"
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

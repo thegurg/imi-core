@@ -80,7 +80,9 @@ imi-core/
 │   ├── triage/           # python-audit, go-scan
 │   ├── web/              # web-recon (Rust)
 │   ├── forensic/         # nvox, gethisengine bridges
-│   └── recon/            # findarat bridge
+│   ├── recon/            # findarat bridge
+│   ├── ctf/              # decoder-chain
+│   └── utility/          # seeds service check
 ├── profiles/             # desktop, server, forensic baselines
 ├── docs/                 # architecture, contract, dev guide, threat model
 ├── tests/                # contract + fault-injection tests
@@ -139,6 +141,7 @@ final output for real-time feedback.
 | `imi-core scan --profile P [--target T] [--format text\|json]` | Run a profile scan |
 | `imi-core run MODULE --target T` | Run a single module directly |
 | `imi-core doctor MODULE` | Health-check a module |
+| `imi-core report report.json` | Re-render a saved JSON report |
 | `imi-core plugin install SOURCE` | Install from Git or local path |
 | `imi-core plugin remove MODULE` | Remove a module |
 | `imi-core plugin new CAT ID --lang LANG` | Generate a module skeleton |

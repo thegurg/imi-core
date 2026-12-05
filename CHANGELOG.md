@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to imi-core are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
+follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `report` CLI command to re-render saved JSON reports as text/JSON
+- CTF module pack: `decoder-chain` (Base64/Base32/hex/URL/ROT13/reverse/XOR)
+- Utility module pack: `seeds` read-only service availability check
+- GitHub Actions CI workflow (format, check, test, build, contract verification)
+
+## [0.2.0] - 2026-12-05
+
+### Added
+- Workspace architecture: `imi-module-api`, `imi-kernel`, `imi-cli`,
+  `imi-doctor`, `imi-installer`, `imi-web`, `imi-tui`
+- Versioned module contract (`ModuleInput`/`ModuleOutput` v1.0) with optional
+  JSONL stream events and multi-language module types
+- Strict manifest/output validation with stable error codes
+- Native runner adapter with enforced timeouts and output limits
+- Container (Docker/Podman) and Nix runner adapters via `RunnerRegistry`
+- Profiles: desktop, server, and forensic baselines
+- Reports: normalized findings, text/JSON output, JSONL audit log
+- External tool bridges: nvox, gethisengine, findarat (graceful `skipped`)
+- Web UI (axum REST API) and terminal UI (ratatui)
+- 16 contract/fault-injection tests
+- Full documentation set (architecture, contract, threat model, test plan)
+
+### Changed
+- Replaced the flat `src/` implementation with a Cargo workspace
+- Migrated all sample modules to the versioned JSON contract
+- Rewrote the 5 audit modules for the new contract
+
+### Removed
+- Old JSONL stream-only protocol and flat `plugins/` layout
+
+## [0.1.0] - 2026-11-15
+
+### Added
+- Initial flat Rust kernel with CLI, plugin manager, doctor, config, JSONL
+  protocol, and basic Rust/Go/Python sample plugins
+- MIT license and six contributor documentation files

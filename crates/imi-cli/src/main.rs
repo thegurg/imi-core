@@ -4,7 +4,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use imi_kernel::{
-    default_modules_dir, default_profiles_dir, discover_modules, run_scan, ScanOptions,
+    default_modules_dir, default_profiles_dir, discover_modules, run_scan, ScanOptions, ScanReport,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -76,6 +76,15 @@ enum Commands {
     Doctor {
         /// Module id
         module: String,
+    },
+
+    /// Render a saved JSON report as text or JSON
+    Report {
+        /// Path to a JSON report file
+        input: PathBuf,
+        /// Output format
+        #[arg(long, default_value = "text")]
+        format: OutputFormat,
     },
 
     /// Plugin management
@@ -310,6 +319,16 @@ fn run() -> Result<ExitCode> {
             } else {
                 Ok(ExitCode::SUCCESS)
             }
+        }
+
+        Commands::Report { input, format } => {
+            let content = std::fs::read_to_string(input)?;
+            let report: ScanReport = serde_json::from_str(&content)?;
+            match format {
+                OutputFormat::Text => println!("{}", report.to_text()),
+                OutputFormat::Json => println!("{}", serde_json::to_string_pretty(&report)?),
+            }
+            Ok(ExitCode::SUCCESS)
         }
 
         Commands::Doctor { module } => {

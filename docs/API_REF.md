@@ -86,7 +86,9 @@ Run with `imi-tui --modules-dir modules --profile profiles/desktop-baseline.toml
 
 ## CLI reference
 
-See `imi-core --help` and the [README](../README.md). Exit codes:
+See `imi-core --help` and the [README](../README.md). The CLI also includes
+`imi-core report <file.json> [--format text|json]` to re-render saved reports.
+Exit codes:
 
 | Code | Meaning |
 |------|---------|
