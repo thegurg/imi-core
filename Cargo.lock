@@ -846,11 +846,12 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "imi-doctor",
  "imi-kernel",
- "imi-module-api",
  "serde",
  "serde_json",
  "tokio",
+ "toml",
 ]
 
 [[package]]

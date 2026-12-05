@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>imi-core · Modular Security Kernel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">imi<span>-core</span></div>
+    <div class="tagline">Modular Security Kernel</div>
+    <div class="health" id="health">checking…</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="modules">Modules</button>
+    <button class="tab" data-tab="scan">Scan</button>
+    <button class="tab" data-tab="reports">Reports</button>
+  </nav>
+
+  <main>
+    <!-- Dashboard -->
+    <section id="dashboard" class="panel active">
+      <div class="cards">
+        <div class="card"><div class="card-label">Modules</div><div class="card-value" id="stat-modules">—</div></div>
+        <div class="card"><div class="card-label">Profiles</div><div class="card-value" id="stat-profiles">—</div></div>
+        <div class="card"><div class="card-label">Reports</div><div class="card-value" id="stat-reports">—</div></div>
+        <div class="card"><div class="card-label">Scan status</div><div class="card-value" id="stat-scan">idle</div></div>
+      </div>
+      <div class="panel-block">
+        <h2>Quick start</h2>
+        <ol>
+          <li>Open <b>Scan</b>, choose a profile, optionally set a target and flag regex.</li>
+          <li>Start the scan and watch live progress.</li>
+          <li>Open a report from <b>Reports</b> to inspect findings.</li>
+          <li>Use <b>Modules</b> to check module health with doctor.</li>
+        </ol>
+      </div>
+      <div class="panel-block">
+        <h2>Module packs</h2>
+        <div id="packs" class="chips">loading…</div>
+      </div>
+    </section>
+
+    <!-- Modules -->
+    <section id="modules" class="panel">
+      <div class="panel-head">
+        <h2>Discovered modules</h2>
+        <button id="refresh-modules" class="btn">Refresh</button>
+      </div>
+      <table class="table">
+        <thead><tr><th>ID</th><th>Type</th><th>Language</th><th>Version</th><th>Description</th><th></th></tr></thead>
+        <tbody id="modules-body"><tr><td colspan="6">loading…</td></tr></tbody>
+      </table>
+      <div class="panel-block">
+        <h3>Doctor output</h3>
+        <pre id="doctor-output" class="output">Run a doctor check from the modules table.</pre>
+      </div>
+    </section>
+
+    <!-- Scan -->
+    <section id="scan" class="panel">
+      <h2>Run a scan</h2>
+      <form id="scan-form" class="form">
+        <label>Profile
+          <select id="scan-profile"></select>
+        </label>
+        <label>Target (optional)
+          <input id="scan-target" type="text" placeholder="https://example.com or /path/to/file">
+        </label>
+        <label>Flag regex (optional)
+          <input id="scan-flag" type="text" placeholder="ctf\{.*\}">
+        </label>
+        <button class="btn primary" type="submit">Start scan</button>
+      </form>
+      <div class="panel-block">
+        <h3>Live progress</h3>
+        <div class="progress"><div id="progress-bar" class="progress-fill"></div></div>
+        <div id="progress-text" class="muted">No scan running.</div>
+        <pre id="scan-output" class="output"></pre>
+      </div>
+    </section>
+
+    <!-- Reports -->
+    <section id="reports" class="panel">
+      <div class="panel-head">
+        <h2>Saved reports</h2>
+        <button id="refresh-reports" class="btn">Refresh</button>
+      </div>
+      <div class="report-layout">
+        <ul id="report-list" class="report-list"><li>loading…</li></ul>
+        <div class="report-detail">
+          <div id="report-summary" class="muted">Select a report.</div>
+          <table class="table">
+            <thead><tr><th>Severity</th><th>ID</th><th>Module</th><th>Title</th><th>Evidence</th></tr></thead>
+            <tbody id="findings-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">imi-core v0.2 · modular cybersecurity kernel</footer>
+  <script src="/app.js"></script>
+</body>
+</html>

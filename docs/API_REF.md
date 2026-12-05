@@ -71,18 +71,31 @@ Axum REST API:
 
 | Endpoint | Response |
 |----------|----------|
-| `GET /` | Plain text info |
-| `GET /api/health` | `{"ok": true, "data": "healthy"}` |
-| `GET /api/modules` | `{"ok": true, "data": [...]}` |
+| `GET /` | Static single-page UI (HTML) |
+| `GET /app.js`, `/style.css` | Frontend assets |
+| `GET /api/health` | Health status |
+| `GET /api/modules` | Discovered modules |
+| `GET /api/profiles` | Available scan profiles |
+| `POST /api/scan` | Start scan (`{profile, target?, flag_regex?}`) → job id |
+| `GET /api/scan/status` | Live job status + progress |
+| `GET /api/reports` | Saved report ids |
+| `GET /api/reports/:id` | Full `ScanReport` JSON |
+| `POST /api/doctor/:id` | Doctor check text |
 
 Run with `imi-web --modules-dir modules --bind 127.0.0.1:8080`.
 
 ### `imi-tui`
 
-Terminal UI (ratatui). Keys: `↑/↓` or `j/k` navigate, `Enter` doctor the
-selected module, `s` run a scan, `r` refresh modules, `q`/`Esc` quit.
+Terminal UI (ratatui) with three views:
 
-Run with `imi-tui --modules-dir modules --profile profiles/desktop-baseline.toml`.
+- **Modules** — module browser + manifest detail + doctor output
+- **Report** — findings list with severity and full detail pane
+- **Config** — profile selector (`←/→`), target editor (`t`), scan trigger (`s`)
+
+Keys: `Tab` switch view · `j/k` move · `Enter` doctor (Modules) · `s` scan ·
+`r` refresh · `q` quit.
+
+Run with `imi-tui --modules-dir modules --profiles-dir profiles`.
 
 ## CLI reference
 

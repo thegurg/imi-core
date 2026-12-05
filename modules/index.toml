@@ -1,0 +1,132 @@
+# imi-core module registry
+# Generated from module manifests. Keep in sync when adding modules.
+
+[[modules]]
+id = "firewall-audit"
+category = "audit"
+type = "audit"
+version = "0.1.0"
+language = "python"
+path = "audit/firewall-audit"
+description = "Checks firewall backend status and inbound rules"
+tags = ["firewall", "audit"]
+
+[[modules]]
+id = "fs-permissions"
+category = "audit"
+type = "audit"
+version = "0.1.0"
+language = "python"
+path = "audit/fs-permissions"
+description = "Checks critical file permissions and SUID/SGID executables"
+tags = ["filesystem", "permissions", "audit"]
+
+[[modules]]
+id = "ssh-audit"
+category = "audit"
+type = "audit"
+version = "0.1.0"
+language = "python"
+path = "audit/ssh-audit"
+description = "Checks SSH daemon configuration for insecure settings"
+tags = ["ssh", "hardening", "audit"]
+
+[[modules]]
+id = "ssh-private-keys-audit"
+category = "audit"
+type = "audit"
+version = "0.1.0"
+language = "python"
+path = "audit/ssh-private-keys-audit"
+description = "Finds SSH private keys with open permissions or no passphrase"
+tags = ["ssh", "keys", "audit"]
+
+[[modules]]
+id = "user-auth"
+category = "audit"
+type = "audit"
+version = "0.1.0"
+language = "python"
+path = "audit/user-auth"
+description = "Checks UID 0 accounts and password policy settings"
+tags = ["auth", "policy", "audit"]
+
+[[modules]]
+id = "decoder-chain"
+category = "ctf"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "ctf/decoder-chain"
+description = "Recursive Base64/Base32/hex/URL/ROT13/XOR decoder with flag search"
+tags = ["ctf", "decoder", "crypto"]
+
+[[modules]]
+id = "gethisengine"
+category = "forensic"
+type = "forensic"
+version = "0.1.0"
+language = "python"
+path = "forensic/gethisengine"
+description = "Wraps gethisengine browser data extraction (read-only, never reveals secrets)"
+tags = ["forensic", "browser", "external", "privacy"]
+
+[[modules]]
+id = "nvox"
+category = "forensic"
+type = "forensic"
+version = "0.1.0"
+language = "python"
+path = "forensic/nvox"
+description = "Wraps the nvox steganography/forensic framework as an imi-core module"
+tags = ["forensic", "steganography", "external", "ctf"]
+
+[[modules]]
+id = "findarat"
+category = "recon"
+type = "recon"
+version = "0.1.0"
+language = "python"
+path = "recon/findarat"
+description = "Wraps findarat IPv4 discovery into the imi-core contract"
+tags = ["recon", "network", "external", "linux"]
+
+[[modules]]
+id = "go-scan"
+category = "triage"
+type = "triage"
+version = "1.0.0"
+language = "go"
+path = "triage/go-scan"
+description = "Binary file triage analyzer written in Go"
+tags = ["triage", "binary", "go"]
+
+[[modules]]
+id = "python-audit"
+category = "triage"
+type = "triage"
+version = "1.0.0"
+language = "python"
+path = "triage/python-audit"
+description = "File and target triage analyzer"
+tags = ["triage", "file", "analysis"]
+
+[[modules]]
+id = "seeds"
+category = "utility"
+type = "utility"
+version = "0.1.0"
+language = "python"
+path = "utility/seeds"
+description = "Read-only availability check for the Seeds_2 self-hosted file-sharing service"
+tags = ["utility", "self-hosted", "network"]
+
+[[modules]]
+id = "web-recon"
+category = "web"
+type = "web"
+version = "1.0.0"
+language = "rust"
+path = "web/web-recon"
+description = "Web target reconnaissance module written in Rust"
+tags = ["web", "recon", "rust"]

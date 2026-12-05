@@ -48,8 +48,8 @@ make test
 ./target/release/imi-core scan --profile profiles/desktop-baseline.toml --modules-dir modules
 ./target/release/imi-core doctor ssh-audit --modules-dir modules
 ./target/release/imi-core run web-recon --target https://example.com --modules-dir modules
-make web   # then curl http://127.0.0.1:8080/api/health
-make tui   # interactive: j/k, Enter=doctor, s=scan, q=quit
+make web   # http://127.0.0.1:8080; test /api/health, /api/modules, POST /api/scan
+make tui   # Tab views, j/k, Enter=doctor, s=scan, q=quit
 
 # External bridges degrade to 'skipped' when tools are absent
 ./target/release/imi-core scan --profile profiles/forensic-baseline.toml \

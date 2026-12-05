@@ -1,21 +1,75 @@
-//! # imi-web — Web UI and REST API for imi-core
-//! Ported and simplified from grass-web.
+//! # imi-web — Full Web UI and REST API for imi-core
+//!
+//! Serves a static single-page frontend (embedded at compile time) and a REST
+//! API for modules, profiles, scans, progress, reports, and doctor checks.
 
 use anyhow::Result;
-use axum::{routing::get, Json, Router};
+use axum::extract::{Path, State};
+use axum::http::header;
+use axum::response::{Html, IntoResponse};
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use clap::Parser;
-use imi_kernel::discover_modules;
-use serde::Serialize;
-use std::net::SocketAddr;
+use imi_kernel::{discover_modules, run_scan_with_progress, ScanEvent, ScanReport};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const INDEX_HTML: &str = include_str!("../static/index.html");
+const APP_JS: &str = include_str!("../static/app.js");
+const STYLE_CSS: &str = include_str!("../static/style.css");
 
 #[derive(Parser)]
 #[command(name = "imi-web", about = "Web UI for imi-core")]
 struct Args {
     #[arg(long, default_value = "127.0.0.1:8080")]
-    bind: SocketAddr,
+    bind: std::net::SocketAddr,
     #[arg(long, default_value = "modules")]
     modules_dir: PathBuf,
+    #[arg(long, default_value = "profiles")]
+    profiles_dir: PathBuf,
+    #[arg(long, default_value = "reports")]
+    reports_dir: PathBuf,
+}
+
+#[derive(Clone, Default)]
+struct AppState {
+    modules_dir: Arc<RwLock<PathBuf>>,
+    profiles_dir: Arc<RwLock<PathBuf>>,
+    reports_dir: Arc<RwLock<PathBuf>>,
+    job: Arc<RwLock<Option<Job>>>,
+    reports: Arc<RwLock<HashMap<String, ScanReport>>>,
+}
+
+#[derive(Clone, Serialize)]
+struct Job {
+    id: String,
+    running: bool,
+    profile: String,
+    target: Option<String>,
+    current_module: Option<String>,
+    completed: usize,
+    total: usize,
+    findings: usize,
+    error: Option<String>,
+    report_id: Option<String>,
+    started_at_ms: u128,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finished_at_ms: Option<u128>,
+}
+
+#[derive(Serialize)]
+struct ApiResponse<T> {
+    ok: bool,
+    data: T,
+}
+
+#[derive(Serialize)]
+struct ApiError {
+    ok: bool,
+    error: String,
 }
 
 #[derive(Serialize)]
@@ -26,37 +80,85 @@ struct ModuleInfo {
     description: String,
     module_type: String,
     language: String,
+    category: String,
     entrypoint: String,
+    tags: Vec<String>,
 }
 
 #[derive(Serialize)]
-struct ApiResponse<T> {
-    ok: bool,
-    data: T,
+struct ProfileInfo {
+    name: String,
+    path: String,
+    role: String,
+    modules: usize,
+}
+
+#[derive(Deserialize)]
+struct ScanRequest {
+    profile: String,
+    #[serde(default)]
+    target: Option<String>,
+    #[serde(default)]
+    flag_regex: Option<String>,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let modules_dir = args.modules_dir.clone();
+    let _ = std::fs::create_dir_all(&args.reports_dir);
+
+    let state = AppState {
+        modules_dir: Arc::new(RwLock::new(args.modules_dir.clone())),
+        profiles_dir: Arc::new(RwLock::new(args.profiles_dir.clone())),
+        reports_dir: Arc::new(RwLock::new(args.reports_dir.clone())),
+        job: Arc::new(RwLock::new(None)),
+        reports: Arc::new(RwLock::new(HashMap::new())),
+    };
 
     let app = Router::new()
-        .route("/", get(root))
+        .route("/", get(index))
+        .route("/app.js", get(app_js))
+        .route("/style.css", get(style_css))
         .route("/api/health", get(health))
-        .route(
-            "/api/modules",
-            get(move || modules_handler(modules_dir.clone())),
-        );
+        .route("/api/modules", get(modules_handler))
+        .route("/api/profiles", get(profiles_handler))
+        .route("/api/scan", post(start_scan))
+        .route("/api/scan/status", get(scan_status))
+        .route("/api/reports", get(list_reports))
+        .route("/api/reports/:id", get(get_report))
+        .route("/api/doctor/:id", post(doctor_handler))
+        .with_state(state);
 
-    println!("imi-web listening on http://{}", args.bind);
+    println!("imi-web listening at http://{}", args.bind);
     let listener = tokio::net::TcpListener::bind(args.bind).await?;
     axum::serve(listener, app).await?;
     Ok(())
 }
 
-async fn root() -> &'static str {
-    "imi-core web UI — see /api/modules and /api/health"
+// --- Static assets ---
+
+async fn index() -> Html<&'static str> {
+    Html(INDEX_HTML)
 }
+
+async fn app_js() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        APP_JS,
+    )
+}
+
+async fn style_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        STYLE_CSS,
+    )
+}
+
+// --- API ---
 
 async fn health() -> Json<ApiResponse<&'static str>> {
     Json(ApiResponse {
@@ -65,19 +167,262 @@ async fn health() -> Json<ApiResponse<&'static str>> {
     })
 }
 
-async fn modules_handler(dir: PathBuf) -> Json<ApiResponse<Vec<ModuleInfo>>> {
+async fn modules_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<ModuleInfo>>> {
+    let dir = state.modules_dir.read().unwrap().clone();
     let modules = discover_modules(&dir).unwrap_or_default();
     let data = modules
         .into_iter()
         .map(|m| ModuleInfo {
-            id: m.manifest.id,
-            version: m.manifest.version,
-            name: m.manifest.name,
-            description: m.manifest.description,
+            id: m.manifest.id.clone(),
+            version: m.manifest.version.clone(),
+            name: m.manifest.name.clone(),
+            description: m.manifest.description.clone(),
             module_type: format!("{:?}", m.manifest.module_type).to_lowercase(),
-            language: m.manifest.language,
-            entrypoint: m.manifest.entrypoint,
+            language: m.manifest.language.clone(),
+            category: m.manifest.category.clone().unwrap_or_default(),
+            entrypoint: m.manifest.entrypoint.clone(),
+            tags: m.manifest.tags.clone(),
         })
         .collect();
     Json(ApiResponse { ok: true, data })
+}
+
+async fn profiles_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<ProfileInfo>>> {
+    let dir = state.profiles_dir.read().unwrap().clone();
+    let mut data = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().map(|e| e == "toml").unwrap_or(false) {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    let profile: imi_kernel::Profile = toml::from_str(&content).unwrap_or_default();
+                    data.push(ProfileInfo {
+                        name: if profile.profile.is_empty() {
+                            path.file_stem()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .to_string()
+                        } else {
+                            profile.profile.clone()
+                        },
+                        path: path.to_string_lossy().to_string(),
+                        role: profile.target_role.clone(),
+                        modules: profile.modules.len(),
+                    });
+                }
+            }
+        }
+    }
+    data.sort_by(|a, b| a.name.cmp(&b.name));
+    Json(ApiResponse { ok: true, data })
+}
+
+async fn start_scan(
+    State(state): State<AppState>,
+    Json(req): Json<ScanRequest>,
+) -> Json<ApiResponse<String>> {
+    let profiles_dir = state.profiles_dir.read().unwrap().clone();
+    let candidate = PathBuf::from(&req.profile);
+    let profile_path = if candidate.exists() {
+        candidate
+    } else {
+        let with_ext = profiles_dir.join(format!("{}.toml", req.profile));
+        if with_ext.exists() {
+            with_ext
+        } else {
+            profiles_dir.join(&req.profile)
+        }
+    };
+
+    if !profile_path.exists() {
+        return Json(ApiResponse {
+            ok: false,
+            data: format!("profile not found: {}", profile_path.display()),
+        });
+    }
+
+    let id = now_ms().to_string();
+    let job = Job {
+        id: id.clone(),
+        running: true,
+        profile: req.profile.clone(),
+        target: req.target.clone(),
+        current_module: None,
+        completed: 0,
+        total: 0,
+        findings: 0,
+        error: None,
+        report_id: None,
+        started_at_ms: now_ms(),
+        finished_at_ms: None,
+    };
+    *state.job.write().unwrap() = Some(job);
+
+    let state2 = state.clone();
+    let profile_name = req.profile.clone();
+    let modules_dir = state.modules_dir.read().unwrap().clone();
+    let reports_dir = state.reports_dir.read().unwrap().clone();
+    let target = req.target.clone();
+    let flag_regex = req.flag_regex.clone();
+    let job_id = id.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let result = run_scan_with_progress(
+            imi_kernel::ScanOptions {
+                profile_path: &profile_path,
+                modules_dir: &modules_dir,
+                target: target.as_deref(),
+                flag_regex: flag_regex.as_deref(),
+                audit_log_path: None,
+            },
+            |event| {
+                let mut guard = state2.job.write().unwrap();
+                if let Some(job) = guard.as_mut() {
+                    match event {
+                        ScanEvent::ScanStarted { total_modules, .. } => {
+                            job.total = total_modules;
+                        }
+                        ScanEvent::ModuleStarted {
+                            module_id, total, ..
+                        } => {
+                            job.current_module = Some(module_id);
+                            job.total = total;
+                        }
+                        ScanEvent::ModuleFinished {
+                            findings, errors, ..
+                        } => {
+                            job.completed += 1;
+                            job.findings += findings;
+                            if errors > 0 {
+                                job.error = Some(format!("{} module error(s) so far", errors));
+                            }
+                        }
+                        ScanEvent::ScanFinished { .. } => {
+                            job.current_module = None;
+                        }
+                    }
+                }
+            },
+        );
+
+        match result {
+            Ok(report) => {
+                let report_id = format!("report-{}", job_id);
+                let text = serde_json::to_string_pretty(&report).unwrap_or_default();
+                let _ = std::fs::write(reports_dir.join(format!("{}.json", report_id)), &text);
+
+                {
+                    let mut reports = state2.reports.write().unwrap();
+                    reports.insert(report_id.clone(), report);
+                }
+                {
+                    let mut guard = state2.job.write().unwrap();
+                    if let Some(job) = guard.as_mut() {
+                        job.running = false;
+                        job.report_id = Some(report_id.clone());
+                        job.finished_at_ms = Some(now_ms());
+                    }
+                }
+            }
+            Err(e) => {
+                let mut guard = state2.job.write().unwrap();
+                if let Some(job) = guard.as_mut() {
+                    job.running = false;
+                    job.error = Some(e.to_string());
+                    job.finished_at_ms = Some(now_ms());
+                }
+            }
+        }
+        let _ = profile_name;
+    });
+
+    Json(ApiResponse { ok: true, data: id })
+}
+
+async fn scan_status(State(state): State<AppState>) -> Json<ApiResponse<Option<Job>>> {
+    let job = state.job.read().unwrap().clone();
+    Json(ApiResponse {
+        ok: true,
+        data: job,
+    })
+}
+
+async fn list_reports(State(state): State<AppState>) -> Json<ApiResponse<Vec<String>>> {
+    let reports = state.reports.read().unwrap();
+    let mut ids: Vec<String> = reports.keys().cloned().collect();
+    ids.sort();
+    ids.reverse();
+    Json(ApiResponse {
+        ok: true,
+        data: ids,
+    })
+}
+
+async fn get_report(State(state): State<AppState>, Path(id): Path<String>) -> impl IntoResponse {
+    let reports = state.reports.read().unwrap();
+    match reports.get(&id) {
+        Some(report) => (axum::http::StatusCode::OK, Json(report.clone())).into_response(),
+        None => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(ApiError {
+                ok: false,
+                error: "report not found".to_string(),
+            }),
+        )
+            .into_response(),
+    }
+}
+
+async fn doctor_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let dir = state.modules_dir.read().unwrap().clone();
+    match imi_doctor::DoctorResult::by_id(&dir, &id) {
+        Ok(result) => {
+            let mut lines = Vec::new();
+            lines.push(format!(
+                "Doctor {}: {}/{} checks passed — {}",
+                result.module_id,
+                result.checks.iter().filter(|c| c.passed).count(),
+                result.checks.len(),
+                if result.overall_passed {
+                    "HEALTHY"
+                } else {
+                    "ISSUES"
+                }
+            ));
+            for check in &result.checks {
+                lines.push(format!(
+                    "  [{}] {} — {}",
+                    if check.passed { "✓" } else { "✗" },
+                    check.name,
+                    check.details
+                ));
+            }
+            (
+                axum::http::StatusCode::OK,
+                Json(ApiResponse {
+                    ok: result.overall_passed,
+                    data: lines.join("\n"),
+                }),
+            )
+                .into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                ok: false,
+                error: e.to_string(),
+            }),
+        )
+            .into_response(),
+    }
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
 }

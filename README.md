@@ -57,9 +57,14 @@ make release
   --modules-dir modules --target ./evidence.png
 
 # Start the web UI or terminal UI
-make web
-make tui
+make web   # http://127.0.0.1:8080 — dashboard, modules, scan, reports
+make tui   # interactive: Tab views, j/k, Enter doctor, s scan, q quit
 ```
+
+The web UI serves a full single-page app: live scan progress, a findings
+report viewer with severity colors, module doctor checks, and profile/target
+selection. The TUI has three views — Modules (browser + doctor), Report
+(findings + detail), and Config (profile + target editing).
 
 ---
 
@@ -159,8 +164,10 @@ final output for real-time feedback.
 | [`docs/CONFIG.md`](docs/CONFIG.md) | Configuration and profiles |
 | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Threat model and mitigations |
 | [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) | Testing strategy |
+| [`docs/MODULES.md`](docs/MODULES.md) | Module catalog + separate-repo plan |
 | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | Contribution guidelines |
 | [`docs/CODE_OF_CONDUCT.md`](docs/CODE_OF_CONDUCT.md) | Community standards |
+| [`MILESTONES.md`](MILESTONES.md) | Roadmap / TODO |
 
 ---
 
@@ -179,3 +186,6 @@ MIT — see [LICENSE](LICENSE).
 imi-core builds on engineering concepts from the `grass` project (same author).
 Those concepts — versioned contract, strict validation, timeouts/limits,
 profiles, reports, audit log — are implemented here from scratch.
+
+First-party modules are catalogued in [`modules/index.toml`](modules/index.toml)
+and mirrored in the dedicated [`imi-modules`](../imi-modules) repository.

@@ -7,6 +7,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Full static Web UI (dashboard, modules, scan trigger, live progress, report viewer, doctor)
+  with REST API: `/api/profiles`, `/api/scan`, `/api/scan/status`, `/api/reports`, `/api/reports/:id`, `/api/doctor/:id`
+- TUI upgraded with Report viewer, Config view, and module detail/doctor pane
+- `modules/index.toml` module catalog + `docs/MODULES.md` with separate-repo migration plan
+- `MILESTONES.md` roadmap
 - `report` CLI command to re-render saved JSON reports as text/JSON
 - CTF module pack: `decoder-chain` (Base64/Base32/hex/URL/ROT13/reverse/XOR)
 - Utility module pack: `seeds` read-only service availability check
