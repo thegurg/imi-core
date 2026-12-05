@@ -38,3 +38,14 @@ required = false
 paths = ["/etc/ssh", "/home", "/root/.ssh"]
 max_depth = 3
 max_entries = 100
+
+# External tool bridges — disabled by default in baseline audits.
+# Use profiles/forensic-baseline.toml to enable them.
+[modules.nvox]
+enabled = false
+
+[modules.gethisengine]
+enabled = false
+
+[modules.findarat]
+enabled = false

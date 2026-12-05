@@ -1,0 +1,17 @@
+{
+  "contract_version": "1.0",
+  "id": "nvox",
+  "version": "0.1.0",
+  "name": "Nvox Forensic Bridge",
+  "description": "Wraps the nvox steganography/forensic framework as an imi-core module",
+  "type": "forensic",
+  "entrypoint": "./bin/nvox-module",
+  "category": "forensic",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}, {"os": "darwin"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 120000,
+  "tags": ["forensic", "steganography", "external", "ctf"],
+  "doctor_cmd": "./bin/doctor.sh",
+  "runner": "native"
+}

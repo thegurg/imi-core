@@ -1,0 +1,17 @@
+{
+  "contract_version": "1.0",
+  "id": "findarat",
+  "version": "0.1.0",
+  "name": "Findarat Network Discovery",
+  "description": "Wraps findarat IPv4 discovery into the imi-core contract",
+  "type": "recon",
+  "entrypoint": "./bin/findarat-module",
+  "category": "recon",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 90000,
+  "tags": ["recon", "network", "external", "linux"],
+  "doctor_cmd": "./bin/doctor.sh",
+  "runner": "native"
+}

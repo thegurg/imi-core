@@ -6,7 +6,7 @@ BIN = ./target/release/imi-core
 MODULES = modules
 PROFILES = profiles
 
-.PHONY: all build release clean test check init list scan doctor web help
+.PHONY: all build release clean test check init list scan doctor web tui help
 
 all: build
 
@@ -69,6 +69,11 @@ run: release
 web: release
 	$(CARGO) run --release -p imi-web -- --modules-dir $(MODULES)
 
+# Start the terminal UI
+tui: release
+	$(CARGO) run --release -p imi-tui -- --modules-dir $(MODULES) \
+	  --profile $(PROFILES)/desktop-baseline.toml
+
 # Install a module (usage: make install SOURCE=<path-or-url>)
 install: release
 	@if [ -z "$(SOURCE)" ]; then \
@@ -99,5 +104,6 @@ help:
 	@echo "  doctor      Doctor a module (set MODULE=)"
 	@echo "  run         Run one module (set MODULE= TARGET=)"
 	@echo "  web         Start web UI"
+	@echo "  tui         Start terminal UI"
 	@echo "  install     Install module (set SOURCE=)"
 	@echo "  new         Create module skeleton (set CATEGORY= ID= LANG=)"

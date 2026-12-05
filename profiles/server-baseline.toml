@@ -38,3 +38,13 @@ required = true
 paths = ["/etc/ssh", "/root/.ssh", "/home"]
 max_depth = 4
 max_entries = 200
+
+# External tool bridges — use profiles/forensic-baseline.toml.
+[modules.nvox]
+enabled = false
+
+[modules.gethisengine]
+enabled = false
+
+[modules.findarat]
+enabled = false

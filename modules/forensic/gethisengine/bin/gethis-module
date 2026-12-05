@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""gethisengine wrapper module for imi-core.
+
+Bridges the gethisengine browser-forensics CLI into the imi-core contract.
+Privacy rule: `--reveal` is NEVER passed automatically. The module reports
+counts and metadata only; decrypted secrets never enter findings or reports.
+"""
+
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "gethisengine")
+    config = payload.get("config", {}) or {}
+
+    tool = config.get("tool", "gethisengine")
+    command = config.get("command", "scan")
+    browser = config.get("browser")
+    profile = config.get("profile")
+    root = config.get("root")
+    since = config.get("since")
+    limit = config.get("limit")
+    timeout = int(config.get("timeout", 60))
+
+    parts = shlex.split(tool)
+    findings = []
+    errors = []
+
+    if not parts or not shutil.which(parts[0]):
+        errors.append({
+            "code": "TOOL_NOT_FOUND",
+            "message": f"external tool not available: {parts[0] if parts else tool}",
+            "recoverable": True,
+        })
+        status = "skipped"
+    else:
+        cmd = parts + [command, "--format", "json"]
+        if browser:
+            cmd += ["--browser", str(browser)]
+        if profile:
+            cmd += ["--profile", str(profile)]
+        if root:
+            cmd += ["--root", str(root)]
+        if since:
+            cmd += ["--since", str(since)]
+        if limit is not None:
+            cmd += ["--limit", str(limit)]
+        # Explicitly never pass --reveal.
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            errors.append({"code": "TOOL_TIMEOUT", "message": "gethisengine exceeded timeout", "recoverable": True})
+            status = "error"
+            result = None
+
+        if result is not None:
+            data = None
+            try:
+                data = json.loads(result.stdout)
+            except (json.JSONDecodeError, TypeError):
+                errors.append({
+                    "code": "TOOL_OUTPUT_INVALID",
+                    "message": result.stdout[:300] or result.stderr[:300] or "no output",
+                    "recoverable": True,
+                })
+
+            if data is not None:
+                # gethisengine scan returns a list of profiles with artifacts.
+                if isinstance(data, dict):
+                    records = data.get("profiles") or data.get("results") or [data]
+                elif isinstance(data, list):
+                    records = data
+                else:
+                    records = []
+
+                for index, record in enumerate(records):
+                    if not isinstance(record, dict):
+                        continue
+                    name = record.get("browser") or record.get("name") or f"profile-{index + 1}"
+                    artifacts = record.get("artifacts") or record.get("data") or {}
+                    keys = []
+                    if isinstance(artifacts, dict):
+                        keys = [k for k, v in artifacts.items() if v]
+                    elif isinstance(artifacts, list):
+                        keys = [str(a) for a in artifacts[:10]]
+                    findings.append({
+                        "id": f"GH-{index + 1:03d}",
+                        "severity": "medium",
+                        "title": f"Browser profile discovered: {name}",
+                        "description": "Saved browser data is present on this host.",
+                        "evidence": {
+                            "path": str(record.get("path", "")),
+                            "observed": "artifacts: " + ", ".join(keys[:10]),
+                        },
+                        "expected": "Only authorized browser data should be present",
+                        "actual": f"profile {name} with {len(keys)} artifact group(s)",
+                        "recommendation": "Review browser profile data under an authorized audit.",
+                        "remediation": {"supported": False, "kind": "none"},
+                        "tags": ["forensic", "browser", "gethisengine"],
+                    })
+                status = "warning" if errors else "ok"
+            else:
+                status = "error"
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

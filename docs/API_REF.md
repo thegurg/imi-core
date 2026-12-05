@@ -34,9 +34,12 @@ Helpers: `build_input(module_id, target, config)`, `build_output(...)`.
 | `validate_manifest(&Manifest)` | Returns `Vec<ValidationError>` |
 | `validate_output(&ModuleOutput, id)` | Validates final output |
 | `run_module(&Manifest, &ModuleDir, &ModuleInput, &RunOptions)` | Execute one module |
-| `RunOptions { timeout_ms, max_output_bytes, extra_args }` | Run configuration |
+| `RunOptions { timeout_ms, max_output_bytes, extra_args, image, nix_shell }` | Run configuration |
 | `RunnerAdapter` (trait) | Pluggable runner interface |
 | `NativeRunner` | Direct-exec adapter |
+| `ContainerRunner` | Docker/Podman adapter (mounts module dir at `/module`) |
+| `NixRunner` | `nix develop` adapter |
+| `RunnerRegistry` / `default_registry()` | Adapter registry with native/container/nix |
 | `run_scan(ScanOptions)` | Full profile scan |
 | `run_scan_with_progress(opts, callback)` | Scan with `ScanEvent` callbacks |
 | `ScanEvent` | `scan_started`, `module_started`, `module_finished`, `scan_finished` |
@@ -73,6 +76,13 @@ Axum REST API:
 | `GET /api/modules` | `{"ok": true, "data": [...]}` |
 
 Run with `imi-web --modules-dir modules --bind 127.0.0.1:8080`.
+
+### `imi-tui`
+
+Terminal UI (ratatui). Keys: `↑/↓` or `j/k` navigate, `Enter` doctor the
+selected module, `s` run a scan, `r` refresh modules, `q`/`Esc` quit.
+
+Run with `imi-tui --modules-dir modules --profile profiles/desktop-baseline.toml`.
 
 ## CLI reference
 

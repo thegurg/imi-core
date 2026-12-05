@@ -1,0 +1,17 @@
+{
+  "contract_version": "1.0",
+  "id": "gethisengine",
+  "version": "0.1.0",
+  "name": "Browser Forensics Bridge",
+  "description": "Wraps gethisengine browser data extraction (read-only, never reveals secrets)",
+  "type": "forensic",
+  "entrypoint": "./bin/gethis-module",
+  "category": "forensic",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}, {"os": "darwin"}, {"os": "windows"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 60000,
+  "tags": ["forensic", "browser", "external", "privacy"],
+  "doctor_cmd": "./bin/doctor.sh",
+  "runner": "native"
+}

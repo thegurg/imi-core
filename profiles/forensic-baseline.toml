@@ -1,0 +1,38 @@
+# Forensic/reconnaissance profile — enables external tool bridges.
+# Requires the external tools to be installed and on PATH:
+#   nvox, gethisengine, findarat
+# Missing tools are reported as `skipped`, never as fatal errors.
+
+profile = "forensic-baseline"
+target_role = "investigator"
+target_os = "linux"
+
+# nvox: steganography / artifact-graph analysis
+[modules.nvox]
+enabled = true
+required = false
+
+[modules.nvox.config]
+tool = "uv run nvox"
+flag_format = "ctf{}"
+timeout = 120
+
+# gethisengine: browser data forensics (never auto-reveals secrets)
+[modules.gethisengine]
+enabled = true
+required = false
+
+[modules.gethisengine.config]
+tool = "gethisengine"
+command = "scan"
+
+# findarat: unprivileged IPv4 network discovery
+[modules.findarat]
+enabled = true
+required = false
+
+[modules.findarat.config]
+tool = "findarat"
+ports = "common"
+no_tcp = false
+timeout = 90

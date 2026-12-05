@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (14 tests)
+## 3. Current suite (16 tests)
 
 `imi-module-api` (3):
 - contract version stability
@@ -35,6 +35,8 @@ reporting, and profile behavior.
 - stream_events_are_captured
 - progress_events_are_emitted
 - real_audit_modules_are_discovered_and_valid
+- runner_registry_has_builtin_adapters
+- unknown_runner_falls_back_to_native
 
 ## 4. Manual verification
 
@@ -47,6 +49,11 @@ make test
 ./target/release/imi-core doctor ssh-audit --modules-dir modules
 ./target/release/imi-core run web-recon --target https://example.com --modules-dir modules
 make web   # then curl http://127.0.0.1:8080/api/health
+make tui   # interactive: j/k, Enter=doctor, s=scan, q=quit
+
+# External bridges degrade to 'skipped' when tools are absent
+./target/release/imi-core scan --profile profiles/forensic-baseline.toml \
+  --modules-dir modules
 ```
 
 ## 5. Acceptance criteria

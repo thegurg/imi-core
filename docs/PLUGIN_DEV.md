@@ -139,7 +139,25 @@ imi-core run my-module --target something --modules-dir modules
 enabled = true
 ```
 
-## 11. Publishing
+## 11. Wrapping an external tool
+
+You do not need to rewrite a tool in Rust/Go/Python. Create a thin bridge that
+reads `ModuleInput`, invokes the tool CLI, parses its output, and emits
+`ModuleOutput` — exactly as `modules/forensic/nvox`, `modules/forensic/gethisengine`,
+and `modules/recon/findarat` do. Key rules:
+
+- If the tool is missing, emit `status: "skipped"` with a recoverable
+  `TOOL_NOT_FOUND` error — never crash the scan.
+- Never pass secrets-bearing flags automatically (e.g. gethisengine `--reveal`).
+- Set `doctor_cmd` to check tool availability.
+
+## 12. Runner selection
+
+Set `"runner": "container"` or `"nix"` in the manifest to execute the module
+through the corresponding adapter. The kernel falls back to `native` (with a
+warning) for unknown runner names.
+
+## 13. Publishing
 
 Push a Git repository containing the module directory with `manifest.json`.
 Others install it with:

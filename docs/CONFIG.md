@@ -20,6 +20,7 @@ Two baselines ship with the repository:
 
 - `profiles/desktop-baseline.toml`
 - `profiles/server-baseline.toml`
+- `profiles/forensic-baseline.toml` (external tool bridges)
 
 ```toml
 profile = "server-baseline"
@@ -44,6 +45,30 @@ required = true
 paths = ["/etc/ssh", "/root/.ssh"]
 max_depth = 4
 ```
+
+### External tool bridges
+
+`profiles/forensic-baseline.toml` enables the nvox, gethisengine, and findarat
+wrappers. Each wrapper reads its tool from `config.tool` and degrades to
+`skipped` when the tool is not on PATH — a scan never fails because an optional
+external tool is missing.
+
+```toml
+[modules.nvox.config]
+tool = "uv run nvox"
+flag_format = "ctf{}"
+timeout = 120
+```
+
+The gethisengine wrapper never passes `--reveal`: decrypted secrets never
+enter findings or reports.
+
+### Runner selection
+
+Set `runner` in a module manifest to choose an adapter: `native` (default),
+`container` (Docker/Podman, image from `RunOptions.image`), or `nix` (uses
+`flake.nix` in the module directory). Unknown runners fall back to native
+with a `RUNNER_FALLBACK` warning.
 
 ### Module profile fields
 

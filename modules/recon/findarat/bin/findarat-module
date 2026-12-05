@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""findarat wrapper module for imi-core.
+
+Bridges the findarat IPv4 network discovery tool into the contract.
+Runs a bounded, unprivileged scan and maps devices/changes to findings.
+"""
+
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "findarat")
+    config = payload.get("config", {}) or {}
+    target_obj = payload.get("target", {}) or {}
+    target_value = target_obj.get("value")
+
+    tool = config.get("tool", "findarat")
+    timeout = int(config.get("timeout", 90))
+    interface = config.get("interface")
+    subnet = target_value or config.get("subnet")
+    ports = config.get("ports")
+    no_tcp = config.get("no_tcp", False)
+    no_arp = config.get("no_arp", False)
+    no_mdns = config.get("no_mdns", False)
+    no_ssdp = config.get("no_ssdp", False)
+    no_netbios = config.get("no_netbios", False)
+
+    parts = shlex.split(tool)
+    findings = []
+    errors = []
+
+    if not parts or not shutil.which(parts[0]):
+        errors.append({
+            "code": "TOOL_NOT_FOUND",
+            "message": f"external tool not available: {parts[0] if parts else tool}",
+            "recoverable": True,
+        })
+        status = "skipped"
+    else:
+        cmd = parts + ["scan", "--format", "json"]
+        if interface:
+            cmd += ["--interface", str(interface)]
+        if subnet:
+            cmd += ["--subnet", str(subnet)]
+        if ports:
+            cmd += ["--ports", str(ports)]
+        if no_tcp:
+            cmd.append("--no-tcp")
+        if no_arp:
+            cmd.append("--no-arp")
+        if no_mdns:
+            cmd.append("--no-mdns")
+        if no_ssdp:
+            cmd.append("--no-ssdp")
+        if no_netbios:
+            cmd.append("--no-netbios")
+
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            errors.append({"code": "TOOL_TIMEOUT", "message": "findarat scan exceeded timeout", "recoverable": True})
+            status = "error"
+            result = None
+
+        if result is not None:
+            data = None
+            try:
+                data = json.loads(result.stdout)
+            except (json.JSONDecodeError, TypeError):
+                errors.append({
+                    "code": "TOOL_OUTPUT_INVALID",
+                    "message": result.stdout[:300] or result.stderr[:300] or "no output",
+                    "recoverable": True,
+                })
+
+            if data is not None:
+                devices = data.get("devices", []) if isinstance(data, dict) else []
+                changes = data.get("changes", []) if isinstance(data, dict) else []
+                warnings = data.get("warnings", []) if isinstance(data, dict) else []
+
+                for index, device in enumerate(devices[:50]):
+                    ip = device.get("last_ip") or device.get("ip") or device.get("id", "unknown")
+                    hostname = device.get("hostname")
+                    vendor = device.get("vendor")
+                    device_type = device.get("device_type")
+                    open_ports = device.get("open_ports") or []
+                    details = []
+                    if hostname:
+                        details.append(f"hostname={hostname}")
+                    if vendor:
+                        details.append(f"vendor={vendor}")
+                    if device_type:
+                        details.append(f"type={device_type}")
+                    if open_ports:
+                        details.append(f"ports={open_ports[:10]}")
+                    findings.append({
+                        "id": f"FND-{index + 1:03d}",
+                        "severity": "low",
+                        "title": f"Network device discovered: {ip}",
+                        "description": "An IPv4 host was observed during discovery.",
+                        "evidence": {"observed": "; ".join(details) or str(device)[:300]},
+                        "expected": "Only authorized devices on the local network",
+                        "actual": f"device {ip} observed",
+                        "recommendation": "Compare against the authorized asset inventory.",
+                        "remediation": {"supported": False, "kind": "none"},
+                        "tags": ["recon", "network", "findarat"],
+                    })
+
+                for index, change in enumerate(changes[:20]):
+                    findings.append({
+                        "id": f"FNC-{index + 1:03d}",
+                        "severity": "info",
+                        "title": "Inventory change detected",
+                        "description": str(change.get("kind", "change")) if isinstance(change, dict) else str(change),
+                        "evidence": {"observed": str(change)[:300]},
+                        "recommendation": "Review the change in the findarat inventory.",
+                        "remediation": {"supported": False, "kind": "none"},
+                        "tags": ["recon", "network", "change"],
+                    })
+
+                for warning in warnings[:10]:
+                    errors.append({"code": "DISCOVERY_WARNING", "message": str(warning), "recoverable": True})
+
+                status = "warning" if errors else "ok"
+            else:
+                status = "error"
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

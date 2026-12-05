@@ -1,14 +1,19 @@
 //! Module execution engine — ported from grass-core::runner.
 //!
-//! Adds:
-//! - a `RunnerAdapter` trait so alternative runners (container, nix) can drop in;
-//! - JSONL stream-event parsing before the final `ModuleOutput`;
-//! - optional extra CLI arguments forwarded from the manifest.
+//! Adds a pluggable adapter system:
+//! - `NativeRunner` — direct exec of the module entrypoint
+//! - `ContainerRunner` — runs the module in Docker/Podman
+//! - `NixRunner` — runs the module in a `nix develop` shell
+//!
+//! All adapters share the same timeout, output-limit, and contract parsing
+//! logic via `execute_command`.
 
 use imi_module_api::{Manifest, ModuleError, ModuleInput, ModuleOutput, ModuleStatus, StreamEvent};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,6 +35,10 @@ pub struct RunOptions {
     pub timeout_ms: u64,
     pub max_output_bytes: usize,
     pub extra_args: Vec<String>,
+    /// Container image for the container adapter (default: rust:slim).
+    pub image: String,
+    /// Nix flake/shell file for the nix adapter (default: flake.nix).
+    pub nix_shell: String,
 }
 
 impl Default for RunOptions {
@@ -38,17 +47,15 @@ impl Default for RunOptions {
             timeout_ms: 30_000,
             max_output_bytes: 1_048_576,
             extra_args: Vec::new(),
+            image: "rust:slim".to_string(),
+            nix_shell: "flake.nix".to_string(),
         }
     }
 }
 
-/// A pluggable runner adapter. The native adapter spawns a local process;
-/// future adapters can run modules in containers, Nix shells, or sandboxes.
+/// A pluggable runner adapter.
 pub trait RunnerAdapter: Send + Sync {
     fn name(&self) -> &str;
-    fn supports(&self, runner: &str) -> bool {
-        runner == self.name()
-    }
     fn execute(
         &self,
         manifest: &Manifest,
@@ -56,6 +63,73 @@ pub trait RunnerAdapter: Send + Sync {
         input: &ModuleInput,
         options: &RunOptions,
     ) -> Execution;
+}
+
+/// Registry of available runner adapters.
+pub struct RunnerRegistry {
+    adapters: HashMap<String, Arc<dyn RunnerAdapter>>,
+}
+
+impl RunnerRegistry {
+    /// Create a registry with the built-in native adapter.
+    pub fn new() -> Self {
+        let mut registry = Self {
+            adapters: HashMap::new(),
+        };
+        registry.register(Arc::new(NativeRunner));
+        registry
+    }
+
+    /// Register a custom adapter.
+    pub fn register(&mut self, adapter: Arc<dyn RunnerAdapter>) {
+        self.adapters.insert(adapter.name().to_string(), adapter);
+    }
+
+    /// Check whether an adapter is available.
+    pub fn has(&self, name: &str) -> bool {
+        self.adapters.contains_key(name)
+    }
+
+    /// List adapter names.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.adapters.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Execute a module using the requested adapter. Unknown adapters fall
+    /// back to native with a warning in the execution result.
+    pub fn execute(
+        &self,
+        adapter_name: &str,
+        manifest: &Manifest,
+        module_dir: &Path,
+        input: &ModuleInput,
+        options: &RunOptions,
+    ) -> Execution {
+        match self.adapters.get(adapter_name) {
+            Some(adapter) => adapter.execute(manifest, module_dir, input, options),
+            None => {
+                let mut exec = NativeRunner.execute(manifest, module_dir, input, options);
+                exec.errors.push(ModuleError {
+                    code: "RUNNER_FALLBACK".to_string(),
+                    message: format!(
+                        "runner '{}' not available; fell back to native",
+                        adapter_name
+                    ),
+                    path: None,
+                    recoverable: true,
+                });
+                exec
+            }
+        }
+    }
+}
+
+impl Default for RunnerRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Native direct-exec adapter (grass ADR-008: no shell interpolation).
@@ -73,56 +147,192 @@ impl RunnerAdapter for NativeRunner {
         input: &ModuleInput,
         options: &RunOptions,
     ) -> Execution {
-        run_module(manifest, module_dir, input, options)
+        let module_dir = module_dir
+            .canonicalize()
+            .unwrap_or_else(|_| module_dir.to_path_buf());
+        let entrypoint = module_dir.join(&manifest.entrypoint);
+
+        if !entrypoint.starts_with(&module_dir) {
+            return error_execution(
+                "ENTRYPOINT_ESCAPE",
+                "entrypoint resolves outside module directory",
+                Some(entrypoint.display().to_string()),
+            );
+        }
+
+        execute_command(
+            entrypoint.to_string_lossy().to_string(),
+            options.extra_args.clone(),
+            &module_dir,
+            input,
+            options,
+            &manifest.id,
+        )
     }
 }
 
-/// Default run using the native adapter.
+/// Container adapter (Docker/Podman). Runs the module inside a container with
+/// the module directory mounted at /module.
+pub struct ContainerRunner {
+    engine: String,
+}
+
+impl ContainerRunner {
+    pub fn new(engine: impl Into<String>) -> Self {
+        Self {
+            engine: engine.into(),
+        }
+    }
+}
+
+impl Default for ContainerRunner {
+    fn default() -> Self {
+        Self::new("podman")
+    }
+}
+
+impl RunnerAdapter for ContainerRunner {
+    fn name(&self) -> &str {
+        "container"
+    }
+
+    fn execute(
+        &self,
+        manifest: &Manifest,
+        module_dir: &Path,
+        input: &ModuleInput,
+        options: &RunOptions,
+    ) -> Execution {
+        if which(&self.engine).is_none() {
+            return error_execution(
+                "RUNNER_UNAVAILABLE",
+                &format!("container engine '{}' not found on PATH", self.engine),
+                None,
+            );
+        }
+        let module_dir = module_dir
+            .canonicalize()
+            .unwrap_or_else(|_| module_dir.to_path_buf());
+        let container_entry = format!("/module/{}", manifest.entrypoint.trim_start_matches("./"));
+
+        let mut args = vec![
+            "run".to_string(),
+            "--rm".to_string(),
+            "-i".to_string(),
+            "-v".to_string(),
+            format!("{}:/module:ro", module_dir.display()),
+            "-w".to_string(),
+            "/module".to_string(),
+            options.image.clone(),
+            container_entry,
+        ];
+        args.extend(options.extra_args.clone());
+
+        execute_command(
+            self.engine.clone(),
+            args,
+            &module_dir,
+            input,
+            options,
+            &manifest.id,
+        )
+    }
+}
+
+/// Nix adapter. Runs the module entrypoint inside `nix develop` with the
+/// module's flake/shell definition.
+pub struct NixRunner;
+
+impl RunnerAdapter for NixRunner {
+    fn name(&self) -> &str {
+        "nix"
+    }
+
+    fn execute(
+        &self,
+        manifest: &Manifest,
+        module_dir: &Path,
+        input: &ModuleInput,
+        options: &RunOptions,
+    ) -> Execution {
+        if which("nix").is_none() {
+            return error_execution("RUNNER_UNAVAILABLE", "nix not found on PATH", None);
+        }
+        let nix_file = module_dir.join(&options.nix_shell);
+        if !nix_file.exists() {
+            return error_execution(
+                "NIX_SHELL_MISSING",
+                &format!("{} not found in module directory", options.nix_shell),
+                Some(nix_file.display().to_string()),
+            );
+        }
+        let module_dir = module_dir
+            .canonicalize()
+            .unwrap_or_else(|_| module_dir.to_path_buf());
+        let mut args = vec![
+            "develop".to_string(),
+            format!("path:{}", module_dir.display()),
+            "-c".to_string(),
+            manifest.entrypoint.clone(),
+        ];
+        args.extend(options.extra_args.clone());
+
+        execute_command(
+            "nix".to_string(),
+            args,
+            &module_dir,
+            input,
+            options,
+            &manifest.id,
+        )
+    }
+}
+
+/// Build the default registry with native, container, and nix adapters.
+pub fn default_registry() -> RunnerRegistry {
+    let mut registry = RunnerRegistry::new();
+    registry.register(Arc::new(ContainerRunner::default()));
+    registry.register(Arc::new(NixRunner));
+    registry
+}
+
+/// Default run using the native adapter (backwards compatible).
 pub fn run_module(
     manifest: &Manifest,
     module_dir: &Path,
     input: &ModuleInput,
     options: &RunOptions,
 ) -> Execution {
+    NativeRunner.execute(manifest, module_dir, input, options)
+}
+
+/// Spawn a command, write the input payload, enforce limits/timeout, and parse
+/// the JSONL stream + final ModuleOutput. Shared by all adapters.
+fn execute_command(
+    binary: String,
+    args: Vec<String>,
+    cwd: &Path,
+    input: &ModuleInput,
+    options: &RunOptions,
+    expected_id: &str,
+) -> Execution {
     let started = Instant::now();
     let mut errors = Vec::new();
 
-    let module_dir = module_dir
-        .canonicalize()
-        .unwrap_or_else(|_| module_dir.to_path_buf());
-    let entrypoint = module_dir.join(&manifest.entrypoint);
-
-    // Validate entrypoint stays inside the module directory (threat model S-004).
-    if !entrypoint.starts_with(&module_dir) {
-        errors.push(ModuleError {
-            code: "ENTRYPOINT_ESCAPE".to_string(),
-            message: "entrypoint resolves outside module directory".to_string(),
-            path: Some(entrypoint.display().to_string()),
-            recoverable: false,
-        });
-        return Execution {
-            output: None,
-            stream_events: Vec::new(),
-            status: ModuleStatus::Error,
-            errors,
-            duration_ms: started.elapsed().as_millis(),
-        };
-    }
-
-    let mut child = match Command::new(&entrypoint)
-        .args(&options.extra_args)
+    let mut child = match Command::new(&binary)
+        .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .current_dir(&module_dir)
+        .current_dir(cwd)
         .spawn()
     {
         Ok(child) => child,
         Err(e) => {
             errors.push(ModuleError {
                 code: "SPAWN_FAILED".to_string(),
-                message: format!("failed to spawn {}: {e}", entrypoint.display()),
-                path: Some(entrypoint.display().to_string()),
+                message: format!("failed to spawn {}: {e}", binary),
+                path: Some(binary),
                 recoverable: false,
             });
             return Execution {
@@ -135,7 +345,6 @@ pub fn run_module(
         }
     };
 
-    // Write the input payload to stdin.
     if let Some(mut stdin) = child.stdin.take() {
         match serde_json::to_vec(input) {
             Ok(payload) => {
@@ -174,7 +383,6 @@ pub fn run_module(
     let stdout_handle = thread::spawn(move || read_limited(stdout, max));
     let stderr_handle = thread::spawn(move || read_limited(stderr, max));
 
-    // Wait with timeout.
     let timeout = Duration::from_millis(options.timeout_ms);
     let mut timed_out = false;
     let exit_status = loop {
@@ -263,9 +471,8 @@ pub fn run_module(
         if line.is_empty() {
             continue;
         }
-        // Try ModuleOutput first (authoritative final result).
         if let Ok(out) = serde_json::from_str::<ModuleOutput>(line) {
-            let validation_errors = crate::validate::validate_output(&out, &manifest.id);
+            let validation_errors = crate::validate::validate_output(&out, expected_id);
             if validation_errors.is_empty() {
                 output = Some(out);
             } else {
@@ -280,10 +487,8 @@ pub fn run_module(
             }
             continue;
         }
-        // Then try a stream event.
         if let Ok(event) = serde_json::from_str::<StreamEvent>(line) {
-            let validation_errors = crate::validate::validate_stream_event(&event);
-            for ve in validation_errors {
+            for ve in crate::validate::validate_stream_event(&event) {
                 errors.push(ModuleError {
                     code: ve.code,
                     message: ve.message,
@@ -293,7 +498,6 @@ pub fn run_module(
             }
             stream_events.push(event);
         }
-        // Unrecognized lines are ignored (could be plain-text diagnostics).
     }
 
     if output.is_none() {
@@ -322,6 +526,21 @@ pub fn run_module(
     }
 }
 
+fn error_execution(code: &str, message: &str, path: Option<String>) -> Execution {
+    Execution {
+        output: None,
+        stream_events: Vec::new(),
+        status: ModuleStatus::Error,
+        errors: vec![ModuleError {
+            code: code.to_string(),
+            message: message.to_string(),
+            path,
+            recoverable: false,
+        }],
+        duration_ms: 0,
+    }
+}
+
 /// Read at most `max` bytes from a pipe.
 fn read_limited<R: Read>(reader: Option<R>, max: usize) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -341,6 +560,15 @@ fn read_limited<R: Read>(reader: Option<R>, max: usize) -> Vec<u8> {
         }
     }
     buf
+}
+
+/// Minimal PATH lookup without external crates.
+fn which(program: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join(program))
+            .find(|p| p.is_file())
+    })
 }
 
 /// Resolve a module directory from a category/id pair.

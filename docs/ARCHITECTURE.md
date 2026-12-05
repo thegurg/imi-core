@@ -54,6 +54,7 @@ stable, versioned contract, independent of their language or internal design.
 | `imi-doctor` | Health checks | Fix modules |
 | `imi-installer` | Install/remove/create modules | Run scans |
 | `imi-web` | Web UI and REST API | Execute modules directly |
+| `imi-tui` | Terminal UI (ratatui) | Contain check logic |
 
 ## 5. Scan flow
 
@@ -99,3 +100,5 @@ any environment" vision without complicating the core.
 | ADR-007 | Text + JSON reports + JSONL audit log |
 | ADR-008 | Native direct-exec first; adapters drop in later |
 | ADR-009 | Streaming events extend, never replace, the single-output contract |
+| ADR-010 | External tools are wrapped as contract-speaking modules, not forked |
+| ADR-011 | TUI and Web UI are presentation layers; no check logic lives in them |

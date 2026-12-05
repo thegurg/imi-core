@@ -264,7 +264,10 @@ echo '{"contract_version":"1.0","module_id":"demo","module_version":"0.1.0","sta
         },
         serde_json::json!({}),
     );
-    let options = imi_kernel::runner::RunOptions::default();
+    let options = imi_kernel::runner::RunOptions {
+        timeout_ms: 5_000,
+        ..Default::default()
+    };
     let exec = imi_kernel::runner::run_module(
         &discover_modules(&modules_dir).unwrap()[0].manifest,
         &mdir,
@@ -305,6 +308,52 @@ fn progress_events_are_emitted() {
     assert!(events
         .iter()
         .any(|e| matches!(e, ScanEvent::ScanFinished { .. })));
+}
+
+#[test]
+fn runner_registry_has_builtin_adapters() {
+    let registry = imi_kernel::runner::default_registry();
+    assert!(registry.has("native"));
+    assert!(registry.has("container"));
+    assert!(registry.has("nix"));
+    assert!(registry.names().contains(&"native".to_string()));
+}
+
+#[test]
+fn unknown_runner_falls_back_to_native() {
+    let root = tmp_dir("fallback");
+    let modules_dir = root.join("modules");
+    let mdir = modules_dir.join("demo");
+    write_manifest(&mdir, "demo", "./bin/demo.sh", 5000);
+    write_script(
+        &mdir,
+        "demo.sh",
+        "#!/usr/bin/env bash\ncat >/dev/null\necho '{\"contract_version\":\"1.0\",\"module_id\":\"demo\",\"module_version\":\"0.1.0\",\"status\":\"ok\",\"findings\":[],\"errors\":[]}'\n",
+    );
+    let module = &discover_modules(&modules_dir).unwrap()[0];
+    let input = imi_module_api::build_input(
+        "demo",
+        imi_module_api::Target {
+            os: "linux".into(),
+            distro: None,
+            version: None,
+            role: None,
+            profile: None,
+            value: None,
+            flag_regex: None,
+        },
+        serde_json::json!({}),
+    );
+    let registry = imi_kernel::runner::default_registry();
+    let exec = registry.execute(
+        "does-not-exist",
+        &module.manifest,
+        &module.module_dir,
+        &input,
+        &imi_kernel::runner::RunOptions::default(),
+    );
+    assert!(exec.output.is_some());
+    assert!(exec.errors.iter().any(|e| e.code == "RUNNER_FALLBACK"));
 }
 
 #[test]

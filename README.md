@@ -22,8 +22,9 @@ One kernel. Any language. Any tool. Safe execution.
 - **Profiles** — desktop/server baselines select and configure modules
 - **Reports** — normalized findings, text/JSON output, JSONL audit log
 - **Doctor and installer** — health checks, build hooks, install/remove/new
-- **Runner adapters** — trait-first design (native today, container/Nix later)
-- **Web UI** — axum REST API for browsing modules and health
+- **Runner adapters** — native, container (Docker/Podman), and Nix adapters
+- **External tool bridges** — nvox, gethisengine, findarat wrapped as modules
+- **Two interfaces** — Web UI (axum REST API) and TUI (ratatui)
 
 ---
 
@@ -51,8 +52,13 @@ make release
 ./target/release/imi-core run web-recon \
   --target https://example.com --modules-dir modules
 
-# Start the web UI
+# Forensic/reconnaissance profile (external tools)
+./target/release/imi-core scan --profile profiles/forensic-baseline.toml \
+  --modules-dir modules --target ./evidence.png
+
+# Start the web UI or terminal UI
 make web
+make tui
 ```
 
 ---
@@ -67,12 +73,15 @@ imi-core/
 │   ├── imi-cli/          # imi-core CLI
 │   ├── imi-doctor/       # module health checks
 │   ├── imi-installer/    # install / remove / new module
-│   └── imi-web/          # web UI + REST API
+│   ├── imi-web/          # web UI + REST API
+│   └── imi-tui/          # terminal UI (ratatui)
 ├── modules/
 │   ├── audit/            # 5 defensive security audit modules
 │   ├── triage/           # python-audit, go-scan
-│   └── web/              # web-recon (Rust)
-├── profiles/             # desktop-baseline.toml, server-baseline.toml
+│   ├── web/              # web-recon (Rust)
+│   ├── forensic/         # nvox, gethisengine bridges
+│   └── recon/            # findarat bridge
+├── profiles/             # desktop, server, forensic baselines
 ├── docs/                 # architecture, contract, dev guide, threat model
 ├── tests/                # contract + fault-injection tests
 ├── LICENSE               # MIT

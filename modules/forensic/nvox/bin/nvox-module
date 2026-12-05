@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""nvox wrapper module for imi-core.
+
+Bridges the nvox forensic/steganography framework into the imi-core contract:
+reads ModuleInput, runs `nvox scan` on the target, parses its JSON findings,
+and emits a ModuleOutput. The external tool is optional — when nvox is not
+installed the module reports a controlled warning instead of crashing.
+"""
+
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+def find_attr(obj, *names, default=None):
+    """Look up the first matching key or attribute in a nested dict/object."""
+    for name in names:
+        if isinstance(obj, dict) and name in obj:
+            return obj[name]
+        if hasattr(obj, name):
+            return getattr(obj, name)
+    return default
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "nvox")
+    config = payload.get("config", {}) or {}
+    target_obj = payload.get("target", {}) or {}
+    value = target_obj.get("value") or ""
+    flag_regex = target_obj.get("flag_regex") or config.get("flag_format") or "ctf{}"
+
+    cmd_template = config.get("tool", "uv run nvox")
+    timeout = int(config.get("timeout", 120))
+    depth = config.get("depth")
+
+    findings = []
+    errors = []
+    status = "ok"
+
+    tool_parts = shlex.split(cmd_template)
+    if not tool_parts or not shutil.which(tool_parts[0]):
+        errors.append({
+            "code": "TOOL_NOT_FOUND",
+            "message": f"external tool not available: {tool_parts[0] if tool_parts else cmd_template}",
+            "recoverable": True,
+        })
+        status = "skipped"
+    elif not value:
+        errors.append({"code": "NO_TARGET", "message": "no target supplied", "recoverable": True})
+        status = "skipped"
+    else:
+        cmd = tool_parts + ["scan", value, "--flag-format", flag_regex, "--json"]
+        if depth is not None:
+            cmd += ["--depth", str(depth)]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            errors.append({"code": "TOOL_TIMEOUT", "message": "nvox scan exceeded timeout", "recoverable": True})
+            status = "error"
+            result = None
+
+        if result is not None:
+            if result.returncode not in (0, 2):
+                errors.append({
+                    "code": "TOOL_FAILED",
+                    "message": (result.stderr or result.stdout or "tool failed")[:300],
+                    "recoverable": True,
+                })
+                status = "skipped"
+            data = None
+            try:
+                data = json.loads(result.stdout)
+            except (json.JSONDecodeError, TypeError):
+                if result.returncode in (0, 2):
+                    errors.append({
+                        "code": "TOOL_OUTPUT_INVALID",
+                        "message": result.stdout[:300] or result.stderr[:300] or "no output",
+                        "recoverable": True,
+                    })
+            if data is not None:
+                items = data if isinstance(data, list) else (
+                    find_attr(data, "findings", "results", "artifacts", default=[]) or []
+                )
+                if isinstance(items, dict):
+                    items = list(items.values())
+                for index, item in enumerate(items):
+                    title = find_attr(item, "title", "type", "name", default=f"nvox finding {index + 1}")
+                    evidence_value = find_attr(item, "data", "value", "content", "artifact", default=str(item)[:300])
+                    severity = find_attr(item, "severity", default="info")
+                    if severity not in ("info", "low", "medium", "high", "critical"):
+                        severity = "info"
+                    findings.append({
+                        "id": find_attr(item, "id", default=f"NVX-{index + 1:03d}"),
+                        "severity": severity,
+                        "title": str(title)[:200],
+                        "description": str(find_attr(item, "description", default="forensic artifact from nvox"))[:500],
+                        "evidence": {"observed": str(evidence_value)[:500]},
+                        "recommendation": "Review the extracted artifact with additional forensic modules.",
+                        "remediation": {"supported": False, "kind": "none"},
+                        "tags": ["forensic", "steganography", "nvox"],
+                    })
+                if status != "skipped":
+                    status = "warning" if errors else "ok"
+            elif status != "skipped":
+                status = "error"
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

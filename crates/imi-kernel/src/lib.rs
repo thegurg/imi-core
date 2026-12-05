@@ -16,7 +16,10 @@ pub use config::{load_config, Config};
 pub use profiles::{ModuleProfileConfig, Profile};
 pub use registry::{discover_modules, find_module, DiscoveredModule};
 pub use report::{ModuleReport, ScanEvent, ScanReport, Summary};
-pub use runner::{run_module, Execution, RunOptions};
+pub use runner::{
+    default_registry, run_module, ContainerRunner, Execution, NativeRunner, NixRunner, RunOptions,
+    RunnerAdapter, RunnerRegistry,
+};
 pub use validate::{validate_manifest, validate_output, ValidationError};
 
 use std::path::PathBuf;

@@ -185,7 +185,12 @@ impl DoctorResult {
             if let Some(cmd) = &m.doctor_cmd {
                 let script = module_dir.join(cmd);
                 if script.exists() {
-                    let result = Command::new(&script).current_dir(module_dir).output();
+                    let absolute = if script.is_absolute() {
+                        script.clone()
+                    } else {
+                        std::env::current_dir().unwrap_or_default().join(&script)
+                    };
+                    let result = Command::new(&absolute).current_dir(module_dir).output();
                     match result {
                         Ok(out) => checks.push(DoctorCheck {
                             name: "doctor_cmd_run".into(),

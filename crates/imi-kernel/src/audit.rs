@@ -52,6 +52,7 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
     });
 
     let mut reports = Vec::new();
+    let registry = crate::runner::default_registry();
     let target_value = opts.target.or(profile.target.as_deref());
     let flag_regex = opts.flag_regex.or(profile.flag_regex.as_deref());
 
@@ -133,9 +134,16 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
             timeout_ms: m.manifest.timeout_ms,
             max_output_bytes: 1_048_576,
             extra_args,
+            ..Default::default()
         };
 
-        let exec = crate::runner::run_module(&m.manifest, &m.module_dir, &input, &run_options);
+        let exec = registry.execute(
+            &m.manifest.runner,
+            &m.manifest,
+            &m.module_dir,
+            &input,
+            &run_options,
+        );
 
         let (findings, mut errors, mut status) = match exec.output {
             Some(out) => (out.findings, out.errors, out.status),

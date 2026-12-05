@@ -275,8 +275,16 @@ fn run() -> Result<ExitCode> {
                 timeout_ms: m.manifest.timeout_ms,
                 max_output_bytes: 1_048_576,
                 extra_args: m.manifest.args.clone(),
+                ..Default::default()
             };
-            let exec = imi_kernel::runner::run_module(&m.manifest, &m.module_dir, &input, &options);
+            let registry = imi_kernel::runner::default_registry();
+            let exec = registry.execute(
+                &m.manifest.runner,
+                &m.manifest,
+                &m.module_dir,
+                &input,
+                &options,
+            );
 
             for event in &exec.stream_events {
                 match event {
