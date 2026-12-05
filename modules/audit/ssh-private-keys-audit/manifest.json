@@ -1,0 +1,15 @@
+{
+  "contract_version": "1.0",
+  "id": "ssh-private-keys-audit",
+  "version": "0.1.0",
+  "name": "SSH Private Keys Audit",
+  "description": "Finds SSH private keys with open permissions or no passphrase",
+  "type": "audit",
+  "entrypoint": "./bin/ssh-private-keys-audit",
+  "category": "audit",
+  "language": "python",
+  "supported_targets": [{"os": "linux", "distro": "ubuntu", "roles": ["desktop", "server"]}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["ssh", "keys", "audit"]
+}

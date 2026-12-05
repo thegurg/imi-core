@@ -1,0 +1,17 @@
+{
+  "contract_version": "1.0",
+  "id": "web-recon",
+  "version": "1.0.0",
+  "name": "Web Recon",
+  "description": "Web target reconnaissance module written in Rust",
+  "type": "web",
+  "entrypoint": "./bin/web-recon",
+  "category": "web",
+  "language": "rust",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["web", "recon", "rust"],
+  "build_cmd": "cargo build --release && cp target/release/web-recon bin/web-recon",
+  "runner": "native"
+}

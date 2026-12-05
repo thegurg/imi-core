@@ -1,0 +1,15 @@
+{
+  "contract_version": "1.0",
+  "id": "firewall-audit",
+  "version": "0.1.0",
+  "name": "Firewall Audit",
+  "description": "Checks firewall backend status and inbound rules",
+  "type": "audit",
+  "entrypoint": "./bin/firewall-audit",
+  "category": "audit",
+  "language": "python",
+  "supported_targets": [{"os": "linux", "distro": "ubuntu", "roles": ["desktop", "server"]}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["firewall", "audit"]
+}

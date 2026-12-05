@@ -1,173 +1,169 @@
-# imi-core - Modular Cybersecurity Kernel
+# imi-core
 
-[![License: MIT]](https://opensource.org/licenses/MIT)
-[![Rust]](https://www.rust-lang.org/)
-[![Platform]](https://www.linux.org/)
+**Modular Cybersecurity Kernel** — a unified, extensible platform for running
+independent security modules written in any language.
 
-**imi-core** (Immutable Modular Intelligence Core) is a modular, extensible cybersecurity framework with a Rust kernel and plugins written in multiple languages (Rust, Go, Python).
+imi-core combines the best of two earlier projects:
+- the **contract-driven, validated, time-limited kernel** of `grass`
+- the **multi-language, doctor/installer, flexible ecosystem** of `imi-core`
 
-## 🚀 Quick Start
-
-```bash
-# Build the kernel
-make build
-
-# List installed plugins
-imi-core list
-
-# Install a plugin
-imi-core install https://github.com/user/plugin.git
-
-# Run a plugin
-imi-core run web/web-recon --target https://example.com
-
-# Doctor check
-imi-core doctor web/web-recon
-
-# Auto mode
-imi-core auto /path/to/target
-```
-
-## 📦 Features
-
-- **Multi-language plugin support** - Rust, Go, Python plugins
-- **Plugin isolation** - Each plugin runs in a separate process
-- **JSONL protocol** - Standardized communication via stdin/stdout
-- **Built-in doctor checks** - Validate plugin health and dependencies
-- **Installer support** - Automated plugin installation with build commands
-- **Flexible configuration** - Global config + per-plugin overrides
-- **Auto-detection** - Intelligent target type detection (URL, ELF, files)
-- **Cross-platform** - Works on Linux with Rust
-
-## 📖 Documentation
-
-| Document | Description |
-|----------|-------------|
-| [`README.md`](README.md) | Overview, installation, quick start |
-| [`docs/PLUGIN_DEV.md`](docs/PLUGIN_DEV.md) | Plugin development guide |
-| [`docs/API_REF.md`](docs/API_REF.md) | API reference and protocol specification |
-| [`docs/CONFIG.md`](docs/CONFIG.md) | Configuration system details |
-
-## 🛠️ Installation
-
-### From Source (Rust)
-
-```bash
-# Clone the repository
-git clone https://github.com/your-org/imi-core.git
-cd imi-core
-
-# Build the kernel
-make build
-
-# Run
-./target/release/imi-core --help
-```
-
-### Via Cargo
-
-```bash
-cargo install imi-core
-```
-
-## 📋 Requirements
-
-- **Rust** 1.70+ (for building from source)
-- **Go** 1.21+ (for Go plugins)
-- **Python** 3.10+ (for Python plugins)
-- **Git** (for plugin installation)
-- **Make** (for Makefile commands)
-
-## 👥 Contributing
-
-We love contributions! Please see the [Contributing Guide](docs/CONTRIBUTING.md) for details.
-
-### Development Workflow
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Make your changes
-4. Run tests (`make test`)
-5. Commit your changes (`git commit -m 'Add amazing feature'`)
-6. Push to the branch (`git push origin feature/amazing-feature`)
-7. Open a Pull Request
-
-### Code of Conduct
-
-Please read the [Code of Conduct](docs/CODE_OF_CONDUCT.md) before contributing.
-
-## 📄 License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
-```
-MIT License
-
-Copyright (c) 2024 imi-core Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-## 📁 Project Structure
-
-```
-imi-core/
-├── Cargo.toml          # Project dependencies & metadata
-├── Makefile            # Build and management commands
-├── LICENSE            # MIT License
-├── README.md          # Project overview (this file)
-├── docs/              # Documentation directory
-│   ├── PLUGIN_DEV.md  # Plugin development guide
-│   ├── API_REF.md     # API reference
-│   └── CONFIG.md      # Configuration details
-├── src/               # Rust source code
-│   ├── main.rs        # CLI entry point
-│   ├── lib.rs         # Library modules
-│   ├── protocol.rs    # JSONL protocol definitions
-│   ├── manager.rs     # Plugin manager
-│   ├── doctor.rs      # Doctor check logic
-│   ├── config.rs      # Configuration system
-│   └── runner.rs      # Plugin execution
-├── plugins/           # Default plugins directory (~/.imi/plugins)
-└── target/            # Build artifacts
-```
-
-## 🤝 How to Add a New Plugin
-
-1. Create a new directory: `plugins/<category>/<plugin-name>/`
-2. Create `manifest.toml` with plugin metadata
-3. Create source code in the appropriate language
-4. Ensure the plugin follows the JSONL protocol
-5. Run `imi-core plugin list` to verify
-
-## 🌐 Community
-
-- **GitHub**: [https://github.com/your-org/imi-core](https://github.com/your-org/imi-core)
-- **Issues**: Report bugs and feature requests
-- **Discussions**: Ask questions and share ideas
-
-## 🙏 Acknowledgments
-
-- Inspired by [ctf-core](https://github.com/ctf-core) framework
-- Built with [Rust](https://www.rust-lang.org/) for safety and performance
-- JSONL protocol inspired by [n8n](https://n8n.io/) and other workflow engines
+One kernel. Any language. Any tool. Safe execution.
 
 ---
 
-*imi-core - Making cybersecurity tools modular and extensible*
+## Features
+
+- **Versioned module contract** (`ModuleInput` / `ModuleOutput`, v1.0)
+- **Out-of-process isolation** — a failing module never kills the kernel
+- **Strict validation** — manifest and output validated with stable error codes
+- **Timeouts and output limits** — no hung or noisy module can block a scan
+- **Multi-language modules** — Rust, Go, Python, shell, or any executable
+- **Streaming events** — optional JSONL log/progress/finding events for long tasks
+- **Profiles** — desktop/server baselines select and configure modules
+- **Reports** — normalized findings, text/JSON output, JSONL audit log
+- **Doctor and installer** — health checks, build hooks, install/remove/new
+- **Runner adapters** — trait-first design (native today, container/Nix later)
+- **Web UI** — axum REST API for browsing modules and health
+
+---
+
+## Quick Start
+
+```bash
+# Build everything
+make release
+
+# Initialize directories (~/.imi)
+./target/release/imi-core init
+
+# List discovered modules
+./target/release/imi-core modules list --modules-dir modules
+
+# Run a full scan
+./target/release/imi-core scan \
+  --profile profiles/desktop-baseline.toml \
+  --modules-dir modules
+
+# Check module health
+./target/release/imi-core doctor ssh-audit --modules-dir modules
+
+# Run one module with a target
+./target/release/imi-core run web-recon \
+  --target https://example.com --modules-dir modules
+
+# Start the web UI
+make web
+```
+
+---
+
+## Architecture
+
+```
+imi-core/
+├── crates/
+│   ├── imi-module-api/   # versioned contract types + schemas
+│   ├── imi-kernel/       # registry, validator, runner, profiles, report, audit
+│   ├── imi-cli/          # imi-core CLI
+│   ├── imi-doctor/       # module health checks
+│   ├── imi-installer/    # install / remove / new module
+│   └── imi-web/          # web UI + REST API
+├── modules/
+│   ├── audit/            # 5 defensive security audit modules
+│   ├── triage/           # python-audit, go-scan
+│   └── web/              # web-recon (Rust)
+├── profiles/             # desktop-baseline.toml, server-baseline.toml
+├── docs/                 # architecture, contract, dev guide, threat model
+├── tests/                # contract + fault-injection tests
+├── LICENSE               # MIT
+└── Makefile
+```
+
+### Contract at a glance
+
+The kernel writes one JSON object to module stdin:
+
+```json
+{
+  "contract_version": "1.0",
+  "module_id": "ssh-audit",
+  "mode": "check",
+  "target": { "os": "linux", "role": "server", "value": "..." },
+  "config": {},
+  "limits": { "timeout_ms": 30000, "max_output_bytes": 1048576 }
+}
+```
+
+The module writes exactly one JSON object to stdout:
+
+```json
+{
+  "contract_version": "1.0",
+  "module_id": "ssh-audit",
+  "module_version": "0.1.0",
+  "status": "warning",
+  "findings": [
+    {
+      "id": "SSH-001",
+      "severity": "high",
+      "title": "Root login is permitted",
+      "evidence": { "path": "/etc/ssh/sshd_config", "observed": "PermitRootLogin yes" },
+      "expected": "PermitRootLogin no",
+      "recommendation": "Disable root login."
+    }
+  ],
+  "errors": []
+}
+```
+
+Optional JSONL stream events (`log`, `progress`, `finding`) may precede the
+final output for real-time feedback.
+
+---
+
+## CLI Commands
+
+| Command | Description |
+|---------|-------------|
+| `imi-core init` | Create default directories |
+| `imi-core modules list [--kind TYPE]` | List discovered modules |
+| `imi-core scan --profile P [--target T] [--format text\|json]` | Run a profile scan |
+| `imi-core run MODULE --target T` | Run a single module directly |
+| `imi-core doctor MODULE` | Health-check a module |
+| `imi-core plugin install SOURCE` | Install from Git or local path |
+| `imi-core plugin remove MODULE` | Remove a module |
+| `imi-core plugin new CAT ID --lang LANG` | Generate a module skeleton |
+
+---
+
+## Documentation
+
+| Document | Contents |
+|----------|----------|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, execution flow, ADRs |
+| [`docs/MODULE_CONTRACT.md`](docs/MODULE_CONTRACT.md) | Full contract specification |
+| [`docs/PLUGIN_DEV.md`](docs/PLUGIN_DEV.md) | Module development guide |
+| [`docs/API_REF.md`](docs/API_REF.md) | Rust API reference |
+| [`docs/CONFIG.md`](docs/CONFIG.md) | Configuration and profiles |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Threat model and mitigations |
+| [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) | Testing strategy |
+| [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | Contribution guidelines |
+| [`docs/CODE_OF_CONDUCT.md`](docs/CODE_OF_CONDUCT.md) | Community standards |
+
+---
+
+## Testing
+
+```bash
+make test        # 14 tests: contract, fault injection, streaming, discovery
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+imi-core builds on engineering concepts from the `grass` project (same author).
+Those concepts — versioned contract, strict validation, timeouts/limits,
+profiles, reports, audit log — are implemented here from scratch.

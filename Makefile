@@ -1,68 +1,103 @@
-.PHONY: all build clean test doctor plugin-install plugin-remove plugin-list help
+# imi-core Makefile
+# Unified modular cybersecurity kernel
+
+CARGO = cargo
+BIN = ./target/release/imi-core
+MODULES = modules
+PROFILES = profiles
+
+.PHONY: all build release clean test check init list scan doctor web help
 
 all: build
 
+# Build all workspace crates (debug)
 build:
-	@echo "=== Building imi-core kernel ==="
-	cargo build --release
+	@echo "=== Building imi-core workspace ==="
+	$(CARGO) build
 	@echo "Build complete!\n"
 
-clean:
-	@echo "=== Cleaning build artifacts ==="
-	cargo clean
-	@echo "Clean complete!\n"
+# Build release binaries
+release:
+	@echo "=== Building release binaries ==="
+	$(CARGO) build --release
+	@echo "Release build complete!\n"
 
+# Check without building
+check:
+	$(CARGO) check --workspace
+
+# Run all tests
 test:
-	@echo "=== Running tests ==="
-	cargo test
+	@echo "=== Running test suite ==="
+	$(CARGO) test --workspace
 	@echo "Tests complete!\n"
 
-run: build
-	@echo "=== Running imi-core ==="
-	./target/release/imi-core
+# Clean build artifacts
+clean:
+	$(CARGO) clean
+	@echo "Clean complete!\n"
 
-doctor:
-	@echo "=== Running doctor check ==="
-	@if [ -z "$(CATEGORY)" ] || [ -z "$(PLUGIN)" ]; then \
-		echo "Usage: make doctor CATEGORY=<category> PLUGIN=<plugin_name>"; \
+# Initialize imi-core directories
+init: release
+	$(BIN) init
+
+# List discovered modules
+list: release
+	$(BIN) modules list --modules-dir $(MODULES)
+
+# Run a scan with the desktop baseline profile
+scan: release
+	$(BIN) scan --profile $(PROFILES)/desktop-baseline.toml --modules-dir $(MODULES)
+
+# Doctor check (usage: make doctor MODULE=ssh-audit)
+doctor: release
+	@if [ -z "$(MODULE)" ]; then \
+		echo "Usage: make doctor MODULE=<module-id>"; \
 	else \
-		./target/release/imi-core doctor $(CATEGORY)/$(PLUGIN); \
+		$(BIN) doctor $(MODULE) --modules-dir $(MODULES); \
 	fi
 
-list:
-	@echo "=== Listing plugins ==="
-	./target/release/imi-core list
-
-plugin-install:
-	@if [ -z "$(GIT_URL)" ]; then \
-		echo "Error: GIT_URL not set"; \
-		echo "Usage: make plugin-install GIT_URL=https://github.com/user/plugin.git"; \
+# Run a single module (usage: make run MODULE=web-recon TARGET=https://example.com)
+run: release
+	@if [ -z "$(MODULE)" ] || [ -z "$(TARGET)" ]; then \
+		echo "Usage: make run MODULE=<id> TARGET=<target>"; \
 	else \
-		echo "Installing plugin from $(GIT_URL)..."; \
-		./target/release/imi-core install $(GIT_URL); \
+		$(BIN) run $(MODULE) --target "$(TARGET)" --modules-dir $(MODULES); \
 	fi
 
-plugin-remove:
-	@if [ -z "$(PLUGIN)" ]; then \
-		echo "Error: PLUGIN not set"; \
-		echo "Usage: make plugin-remove PLUGIN=web/web-recon"; \
+# Start the web UI
+web: release
+	$(CARGO) run --release -p imi-web -- --modules-dir $(MODULES)
+
+# Install a module (usage: make install SOURCE=<path-or-url>)
+install: release
+	@if [ -z "$(SOURCE)" ]; then \
+		echo "Usage: make install SOURCE=<path-or-url>"; \
 	else \
-		./target/release/imi-core remove $(PLUGIN); \
+		$(BIN) plugin install "$(SOURCE)" --modules-dir $(MODULES); \
+	fi
+
+# Create a new module (usage: make new CATEGORY=audit ID=my-module LANG=python)
+new: release
+	@if [ -z "$(CATEGORY)" ] || [ -z "$(ID)" ] || [ -z "$(LANG)" ]; then \
+		echo "Usage: make new CATEGORY=<cat> ID=<id> LANG=<rust|go|python|shell|any>"; \
+	else \
+		$(BIN) plugin new $(CATEGORY) $(ID) --lang $(LANG) --modules-dir $(MODULES); \
 	fi
 
 help:
-	@echo "=== IMI Core Makefile Help ==="
+	@echo "=== imi-core Makefile ==="
 	@echo "Targets:"
-	@echo "  build           Build the imi-core kernel"
-	@echo "  clean           Clean build artifacts"
-	@echo "  test            Run tests"
-	@echo "  run             Run the kernel"
-	@echo "  doctor          Run doctor check on plugin"
-	@echo "  list            List installed plugins"
-	@echo "  plugin-install  Install plugin (set GIT_URL variable)"
-	@echo "  plugin-remove   Remove plugin (set PLUGIN variable)"
-	@echo ""
-	@echo "Examples:"
-	@echo "  make build"
-	@echo "  make doctor CATEGORY=web PLUGIN=web-recon"
-	@echo "  make plugin-install GIT_URL=https://github.com/user/plugin.git"
+	@echo "  build       Build workspace (debug)"
+	@echo "  release     Build release binaries"
+	@echo "  test        Run all tests"
+	@echo "  check       cargo check workspace"
+	@echo "  clean       Clean build artifacts"
+	@echo "  init        Initialize ~/.imi directories"
+	@echo "  list        List discovered modules"
+	@echo "  scan        Run desktop-baseline scan"
+	@echo "  doctor      Doctor a module (set MODULE=)"
+	@echo "  run         Run one module (set MODULE= TARGET=)"
+	@echo "  web         Start web UI"
+	@echo "  install     Install module (set SOURCE=)"
+	@echo "  new         Create module skeleton (set CATEGORY= ID= LANG=)"

@@ -1,0 +1,9 @@
+# Example global configuration for imi-core
+# Copy to ~/.imi/config.toml to customize.
+
+modules_dir = "~/.imi/modules"
+profiles_dir = "~/.imi/profiles"
+default_timeout_ms = 30000
+max_output_bytes = 1048576
+doctor_on_install = true
+show_progress = true

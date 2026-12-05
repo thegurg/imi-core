@@ -1,0 +1,15 @@
+{
+  "contract_version": "1.0",
+  "id": "user-auth",
+  "version": "0.1.0",
+  "name": "User Authentication",
+  "description": "Checks UID 0 accounts and password policy settings",
+  "type": "audit",
+  "entrypoint": "./bin/user-auth",
+  "category": "audit",
+  "language": "python",
+  "supported_targets": [{"os": "linux", "distro": "ubuntu", "roles": ["desktop", "server"]}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["auth", "policy", "audit"]
+}

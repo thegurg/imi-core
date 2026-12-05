@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "python-audit",
+  "version": "1.0.0",
+  "name": "Python Audit",
+  "description": "File and target triage analyzer",
+  "type": "triage",
+  "entrypoint": "./bin/audit",
+  "category": "triage",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["triage", "file", "analysis"],
+  "runner": "native"
+}

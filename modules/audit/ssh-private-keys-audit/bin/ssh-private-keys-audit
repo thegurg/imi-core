@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""ssh-private-keys-audit — defensive audit module for imi-core.
+
+Finds SSH private keys with overly open permissions or without passphrases.
+Never emits key material — only paths and metadata.
+"""
+
+import json
+import os
+import stat
+import sys
+
+MARKERS = ["-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----",
+           "-----BEGIN EC PRIVATE KEY-----", "-----BEGIN PRIVATE KEY-----"]
+ENCRYPTED_MARKER = "ENCRYPTED"
+DEFAULT_PATHS = ["/etc/ssh", "/home", "/root/.ssh"]
+
+
+def walk_files(paths, max_depth, max_entries):
+    seen = set()
+    for base in paths:
+        base = os.path.expanduser(base)
+        if not os.path.exists(base):
+            continue
+        if os.path.isfile(base):
+            yield base
+            continue
+        for root, dirs, files in os.walk(base):
+            depth = root[len(base):].count(os.sep)
+            if depth >= max_depth:
+                dirs[:] = []
+                continue
+            dirs[:] = [d for d in dirs if d not in ("proc", "sys", "dev", ".cache")]
+            for name in files:
+                path = os.path.join(root, name)
+                if path in seen:
+                    continue
+                seen.add(path)
+                if len(seen) > max_entries:
+                    return
+                yield path
+
+
+def inspect(path):
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except OSError:
+        return None
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            head = f.read(4096)
+    except OSError:
+        return None
+    if not any(m in head for m in MARKERS):
+        return None
+    return mode, (ENCRYPTED_MARKER in head)
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+    module_id = payload.get("module_id", "ssh-private-keys-audit")
+    config = payload.get("config", {}) or {}
+    paths = config.get("paths", DEFAULT_PATHS)
+    max_depth = int(config.get("max_depth", 3))
+    max_entries = int(config.get("max_entries", 200))
+
+    findings = []
+    for path in walk_files(paths, max_depth, max_entries):
+        result = inspect(path)
+        if not result:
+            continue
+        mode, encrypted = result
+        if mode & 0o077:
+            findings.append({
+                "id": "SK-001",
+                "severity": "high",
+                "title": "SSH private key permissions are too open",
+                "evidence": {"path": path, "observed": oct(mode)},
+                "expected": "0600",
+                "actual": oct(mode),
+                "recommendation": f"Set permissions to 0600 on {path}.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["ssh", "keys", "audit"],
+            })
+        if not encrypted:
+            findings.append({
+                "id": "SK-002",
+                "severity": "high",
+                "title": "SSH private key appears unencrypted",
+                "evidence": {"path": path, "observed": "no encryption marker in key header"},
+                "expected": "passphrase-protected key",
+                "actual": "unencrypted key",
+                "recommendation": "Protect key with passphrase or document exemption in profile config.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["ssh", "keys", "audit"],
+            })
+
+    status = "warning" if findings else "ok"
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": [],
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

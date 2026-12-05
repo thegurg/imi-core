@@ -1,0 +1,17 @@
+{
+  "contract_version": "1.0",
+  "id": "go-scan",
+  "version": "1.0.0",
+  "name": "Go Scan",
+  "description": "Binary file triage analyzer written in Go",
+  "type": "triage",
+  "entrypoint": "./bin/scan",
+  "category": "triage",
+  "language": "go",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["triage", "binary", "go"],
+  "build_cmd": "go build -o bin/scan main.go",
+  "runner": "native"
+}

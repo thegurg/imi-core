@@ -1,0 +1,21 @@
+[package]
+name = "imi-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "imi-core"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+imi-module-api.workspace = true
+imi-kernel.workspace = true
+imi-doctor.workspace = true
+imi-installer.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

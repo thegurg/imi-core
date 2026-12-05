@@ -1,7 +1,0 @@
-[package]
-name = "web-recon"
-version = "1.0.0"
-edition = "2021"
-
-[dependencies]
-imi-core = { path = "/home/persius/dev/imi-core" }

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""user-auth — defensive audit module for imi-core.
+
+Checks for UID 0 accounts and basic password policy settings. Never emits
+secrets from /etc/shadow.
+"""
+
+import json
+import os
+import sys
+
+POLICY_FILES = ["/etc/login.defs", "/etc/pam.d/common-password", "/etc/security/pwquality.conf"]
+
+
+def uid_zero_accounts():
+    accounts = []
+    try:
+        with open("/etc/passwd", "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.strip().split(":")
+                if len(parts) >= 3 and parts[2] == "0":
+                    accounts.append(parts[0])
+    except OSError:
+        pass
+    return accounts
+
+
+def check_policy():
+    findings = []
+    for path in POLICY_FILES:
+        if not os.path.exists(path):
+            continue
+        try:
+            content = open(path, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        for line in content.splitlines():
+            line = line.strip()
+            if line.startswith("#") or not line:
+                continue
+            parts = line.split(None, 1)
+            if len(parts) != 2:
+                continue
+            key, value = parts[0].lower(), parts[1]
+            if key in ("pass_max_days", "maxage") and value.isdigit() and int(value) > 90:
+                findings.append({
+                    "id": "UA-001",
+                    "severity": "medium",
+                    "title": "Password maximum age is too long",
+                    "evidence": {"path": path, "observed": f"{key} {value}"},
+                    "expected": f"{key} <= 90",
+                    "actual": f"{key} {value}",
+                    "recommendation": "Reduce maximum password age to 90 days or less.",
+                    "remediation": {"supported": False, "kind": "none"},
+                    "tags": ["auth", "policy", "audit"],
+                })
+            if key in ("pass_min_len", "minlen") and value.isdigit() and int(value) < 12:
+                findings.append({
+                    "id": "UA-002",
+                    "severity": "low",
+                    "title": "Minimum password length is too short",
+                    "evidence": {"path": path, "observed": f"{key} {value}"},
+                    "expected": f"{key} >= 12",
+                    "actual": f"{key} {value}",
+                    "recommendation": "Increase minimum password length to 12 or more.",
+                    "remediation": {"supported": False, "kind": "none"},
+                    "tags": ["auth", "policy", "audit"],
+                })
+    return findings
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+    module_id = payload.get("module_id", "user-auth")
+
+    findings = []
+    errors = []
+    accounts = uid_zero_accounts()
+    # root is expected; flag any additional UID 0 account.
+    extra = [a for a in accounts if a != "root"]
+    if extra:
+        findings.append({
+            "id": "UA-003",
+            "severity": "critical",
+            "title": "Unexpected UID 0 accounts",
+            "evidence": {"path": "/etc/passwd", "observed": ", ".join(extra)},
+            "expected": "only root has UID 0",
+            "actual": ", ".join(accounts),
+            "recommendation": "Remove UID 0 from unexpected accounts immediately.",
+            "remediation": {"supported": False, "kind": "none"},
+            "tags": ["auth", "privilege", "audit"],
+        })
+
+    findings.extend(check_policy())
+
+    # Access to /etc/shadow is checked but contents are never emitted.
+    if not os.access("/etc/shadow", os.R_OK):
+        errors.append({"code": "PERMISSION_DENIED", "message": "permission denied: /etc/shadow", "recoverable": True})
+
+    status = "warning" if errors else ("ok" if not findings else "warning")
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

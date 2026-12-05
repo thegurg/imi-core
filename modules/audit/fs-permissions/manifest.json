@@ -1,0 +1,15 @@
+{
+  "contract_version": "1.0",
+  "id": "fs-permissions",
+  "version": "0.1.0",
+  "name": "Filesystem Permissions",
+  "description": "Checks critical file permissions and SUID/SGID executables",
+  "type": "audit",
+  "entrypoint": "./bin/fs-permissions",
+  "category": "audit",
+  "language": "python",
+  "supported_targets": [{"os": "linux", "distro": "ubuntu", "roles": ["desktop", "server"]}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["filesystem", "permissions", "audit"]
+}

@@ -1,0 +1,334 @@
+//! # imi-core CLI
+//! Command-line interface for the unified modular security kernel.
+
+use anyhow::Result;
+use clap::{Parser, Subcommand, ValueEnum};
+use imi_kernel::{
+    default_modules_dir, default_profiles_dir, discover_modules, run_scan, ScanOptions,
+};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Parser, Debug)]
+#[command(name = "imi-core", version, about = "Modular cybersecurity kernel")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+
+    /// Modules directory (default: ~/.imi/modules)
+    #[arg(long, global = true)]
+    modules_dir: Option<PathBuf>,
+
+    /// Profiles directory (default: ~/.imi/profiles)
+    #[arg(long, global = true)]
+    profiles_dir: Option<PathBuf>,
+}
+
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Initialize imi-core directories
+    Init,
+
+    /// Module operations
+    Modules {
+        #[command(subcommand)]
+        command: ModuleCommands,
+    },
+
+    /// Run a security scan using a profile
+    Scan {
+        /// Path to profile TOML file (or profile name in profiles dir)
+        #[arg(long)]
+        profile: String,
+        /// Concrete target (URL, file, host) for this scan
+        #[arg(long)]
+        target: Option<String>,
+        /// Flag regex for CTF-style modules
+        #[arg(long)]
+        flag_regex: Option<String>,
+        /// Output format
+        #[arg(long, default_value = "text")]
+        format: OutputFormat,
+        /// Write report to file
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Append a JSONL audit log
+        #[arg(long)]
+        audit_log: Option<PathBuf>,
+        /// Exit 1 when any finding is present
+        #[arg(long, default_value_t = false)]
+        fail_on_findings: bool,
+    },
+
+    /// Run a single module directly (no profile)
+    Run {
+        /// Module id
+        module: String,
+        /// Target value
+        #[arg(long)]
+        target: String,
+        /// Flag regex
+        #[arg(long)]
+        flag_regex: Option<String>,
+    },
+
+    /// Check module health
+    Doctor {
+        /// Module id
+        module: String,
+    },
+
+    /// Plugin management
+    Plugin {
+        #[command(subcommand)]
+        command: PluginCommands,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ModuleCommands {
+    /// List discovered modules
+    List {
+        /// Filter by module type (audit, triage, forensic, ...)
+        #[arg(long)]
+        kind: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum PluginCommands {
+    /// Install a module from a Git URL or local path
+    Install {
+        /// Source URL or path
+        source: String,
+    },
+    /// Remove an installed module by id
+    Remove {
+        /// Module id
+        module: String,
+    },
+    /// Create a new module skeleton
+    New {
+        /// Category directory (audit, triage, web, ...)
+        category: String,
+        /// Module id
+        id: String,
+        /// Implementation language
+        #[arg(long, default_value = "python")]
+        lang: String,
+    },
+}
+
+#[derive(Clone, Debug, ValueEnum)]
+enum OutputFormat {
+    Text,
+    Json,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn modules_dir(cli: &Cli) -> PathBuf {
+    cli.modules_dir.clone().unwrap_or_else(default_modules_dir)
+}
+
+fn profiles_dir(cli: &Cli) -> PathBuf {
+    cli.profiles_dir
+        .clone()
+        .unwrap_or_else(default_profiles_dir)
+}
+
+fn resolve_profile(dir: &PathBuf, name: &str) -> PathBuf {
+    let p = PathBuf::from(name);
+    if p.exists() {
+        p
+    } else {
+        let with_ext = dir.join(format!("{}.toml", name));
+        if with_ext.exists() {
+            with_ext
+        } else {
+            dir.join(name)
+        }
+    }
+}
+
+fn run() -> Result<ExitCode> {
+    let cli = Cli::parse();
+    let modules = modules_dir(&cli);
+    let profiles = profiles_dir(&cli);
+
+    match &cli.command {
+        Commands::Init => {
+            imi_kernel::init().map_err(|e| anyhow::anyhow!(e))?;
+            println!("imi-core initialized");
+            println!("modules: {}", modules.display());
+            println!("profiles: {}", profiles.display());
+            Ok(ExitCode::SUCCESS)
+        }
+
+        Commands::Modules { command } => match command {
+            ModuleCommands::List { kind } => {
+                let found = discover_modules(&modules)?;
+                if found.is_empty() {
+                    println!("No modules found in {}", modules.display());
+                    return Ok(ExitCode::SUCCESS);
+                }
+                println!(
+                    "{:<24} {:<10} {:<12} {:<10}",
+                    "ID", "VERSION", "TYPE", "LANG"
+                );
+                println!("{}", "-".repeat(60));
+                for m in found {
+                    let type_str = format!("{:?}", m.manifest.module_type).to_lowercase();
+                    if let Some(k) = kind {
+                        if type_str != *k {
+                            continue;
+                        }
+                    }
+                    println!(
+                        "{:<24} {:<10} {:<12} {:<10} {}",
+                        m.manifest.id,
+                        m.manifest.version,
+                        type_str,
+                        m.manifest.language,
+                        m.manifest.description
+                    );
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+
+        Commands::Scan {
+            profile,
+            target,
+            flag_regex,
+            format,
+            output,
+            audit_log,
+            fail_on_findings,
+        } => {
+            let profile_path = resolve_profile(&profiles, profile);
+            let report = run_scan(ScanOptions {
+                profile_path: &profile_path,
+                modules_dir: &modules,
+                target: target.as_deref(),
+                flag_regex: flag_regex.as_deref(),
+                audit_log_path: audit_log.as_deref(),
+            })?;
+
+            let rendered = match format {
+                OutputFormat::Text => report.to_text(),
+                OutputFormat::Json => serde_json::to_string_pretty(&report)?,
+            };
+
+            if let Some(path) = output {
+                std::fs::write(path, &rendered)?;
+                println!("Report written to {}", path.display());
+            } else {
+                println!("{rendered}");
+            }
+
+            if report.has_execution_errors() {
+                return Ok(ExitCode::from(2));
+            }
+            if report.has_high_or_critical()
+                || (*fail_on_findings && report.summary.findings_total > 0)
+            {
+                return Ok(ExitCode::from(1));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+
+        Commands::Run {
+            module,
+            target,
+            flag_regex,
+        } => {
+            // Build a temporary inline profile selecting just this module.
+            let found = discover_modules(&modules)?;
+            let m = found
+                .iter()
+                .find(|m| m.manifest.id == *module)
+                .ok_or_else(|| anyhow::anyhow!("module not found: {}", module))?;
+
+            let input = imi_module_api::build_input(
+                &m.manifest.id,
+                imi_module_api::Target {
+                    os: "linux".into(),
+                    distro: None,
+                    version: None,
+                    role: None,
+                    profile: None,
+                    value: Some(target.clone()),
+                    flag_regex: flag_regex.clone(),
+                },
+                serde_json::json!({}),
+            );
+            let options = imi_kernel::runner::RunOptions {
+                timeout_ms: m.manifest.timeout_ms,
+                max_output_bytes: 1_048_576,
+                extra_args: m.manifest.args.clone(),
+            };
+            let exec = imi_kernel::runner::run_module(&m.manifest, &m.module_dir, &input, &options);
+
+            for event in &exec.stream_events {
+                match event {
+                    imi_module_api::StreamEvent::Log { level, msg } => {
+                        println!("[{}] {}", level, msg)
+                    }
+                    imi_module_api::StreamEvent::Progress { percent, msg } => {
+                        println!("[{}%] {}", percent, msg)
+                    }
+                    imi_module_api::StreamEvent::Finding { finding } => {
+                        println!("[finding] {} — {}", finding.id, finding.title)
+                    }
+                }
+            }
+            if let Some(out) = exec.output {
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            }
+            for e in &exec.errors {
+                eprintln!("[{}] {}", e.code, e.message);
+            }
+            if exec.status == imi_module_api::ModuleStatus::Error {
+                Ok(ExitCode::from(2))
+            } else {
+                Ok(ExitCode::SUCCESS)
+            }
+        }
+
+        Commands::Doctor { module } => {
+            let result = imi_doctor::DoctorResult::by_id(&modules, module)?;
+            result.print_report();
+            if result.overall_passed {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::from(1))
+            }
+        }
+
+        Commands::Plugin { command } => match command {
+            PluginCommands::Install { source } => {
+                let dir = imi_installer::install(&modules, source)?;
+                println!("Installed module at {}", dir.display());
+                Ok(ExitCode::SUCCESS)
+            }
+            PluginCommands::Remove { module } => {
+                imi_installer::remove(&modules, module)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            PluginCommands::New { category, id, lang } => {
+                let dir = imi_installer::new_module(&modules, category, id, lang)?;
+                println!("New module: {}", dir.display());
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+    }
+}

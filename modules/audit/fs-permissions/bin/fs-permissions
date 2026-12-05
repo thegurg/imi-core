@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""fs-permissions — defensive audit module for imi-core.
+
+Checks permissions on critical files and looks for SUID/SGID executables.
+"""
+
+import json
+import os
+import stat
+import sys
+
+SENSITIVE = [
+    ("/etc/passwd", 0o644, "high", "FSP-001", "World-writable /etc/passwd"),
+    ("/etc/shadow", 0o640, "critical", "FSP-002", "Insecure /etc/shadow permissions"),
+    ("/etc/ssh", 0o755, "medium", "FSP-003", "Insecure /etc/ssh directory permissions"),
+]
+SUID_DIRS = ["/usr/bin", "/usr/sbin", "/bin", "/sbin"]
+
+
+def check_file(path, max_mode, severity, fid, title):
+    if not os.path.exists(path):
+        return None
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    if mode & 0o002 or (path == "/etc/shadow" and mode & 0o077):
+        return {
+            "id": fid,
+            "severity": severity,
+            "title": title,
+            "evidence": {"path": path, "observed": oct(mode)},
+            "expected": oct(max_mode),
+            "actual": oct(mode),
+            "recommendation": f"Fix permissions on {path} to {oct(max_mode)}.",
+            "remediation": {"supported": False, "kind": "none"},
+            "tags": ["filesystem", "permissions", "audit"],
+        }
+    return None
+
+
+def scan_suid(directory, max_entries):
+    found = []
+    try:
+        count = 0
+        for root, dirs, files in os.walk(directory):
+            dirs[:] = [d for d in dirs if d not in ("proc", "sys", "dev")]
+            for name in files:
+                if count >= max_entries:
+                    return found
+                path = os.path.join(root, name)
+                try:
+                    st = os.stat(path)
+                except OSError:
+                    continue
+                if st.st_mode & (stat.S_ISUID | stat.S_ISGID):
+                    found.append(path)
+                    count += 1
+    except OSError:
+        pass
+    return found
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+    module_id = payload.get("module_id", "fs-permissions")
+    config = payload.get("config", {}) or {}
+    paths = config.get("paths", [p[0] for p in SENSITIVE])
+    max_entries = int(config.get("max_entries", 50))
+
+    findings = []
+    for path in paths:
+        rule = next((r for r in SENSITIVE if r[0] == path), None)
+        if rule:
+            f = check_file(path, rule[1], rule[2], rule[3], rule[4])
+        else:
+            f = check_file(path, 0o755, "medium", "FSP-GEN", f"Insecure permissions on {path}")
+        if f:
+            findings.append(f)
+
+    for directory in SUID_DIRS:
+        suid = scan_suid(directory, max_entries)
+        if suid:
+            findings.append({
+                "id": "FSP-SUID",
+                "severity": "medium",
+                "title": f"SUID/SGID executables found under {directory}",
+                "description": f"{len(suid)} SUID/SGID executables found.",
+                "evidence": {"path": directory, "observed": ", ".join(suid[:10])},
+                "expected": "No unnecessary SUID/SGID bits",
+                "actual": f"{len(suid)} found",
+                "recommendation": "Review listed binaries; remove SUID/SGID bit where not required.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["filesystem", "suid", "audit"],
+            })
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "ok" if not findings else "warning",
+        "findings": findings,
+        "errors": [],
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

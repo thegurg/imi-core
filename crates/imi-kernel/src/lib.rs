@@ -1,0 +1,52 @@
+//! # imi-kernel — Core engine for imi-core
+//!
+//! Ported and extended from the `grass-core` crate (grass project, same author).
+//! Provides module discovery, validation, execution, reporting, and profiles.
+
+pub mod audit;
+pub mod config;
+pub mod profiles;
+pub mod registry;
+pub mod report;
+pub mod runner;
+pub mod validate;
+
+pub use audit::{run_scan, run_scan_with_progress, ScanOptions};
+pub use config::{load_config, Config};
+pub use profiles::{ModuleProfileConfig, Profile};
+pub use registry::{discover_modules, find_module, DiscoveredModule};
+pub use report::{ModuleReport, ScanEvent, ScanReport, Summary};
+pub use runner::{run_module, Execution, RunOptions};
+pub use validate::{validate_manifest, validate_output, ValidationError};
+
+use std::path::PathBuf;
+
+/// Default modules directory (~/.imi/modules).
+pub fn default_modules_dir() -> PathBuf {
+    dirs::home_dir()
+        .map(|h| h.join(".imi").join("modules"))
+        .unwrap_or_else(|| PathBuf::from("modules"))
+}
+
+/// Default profiles directory (~/.imi/profiles).
+pub fn default_profiles_dir() -> PathBuf {
+    dirs::home_dir()
+        .map(|h| h.join(".imi").join("profiles"))
+        .unwrap_or_else(|| PathBuf::from("profiles"))
+}
+
+/// Initialize imi-core system directories.
+pub fn init() -> Result<(), String> {
+    let home = dirs::home_dir()
+        .map(|h| h.to_string_lossy().to_string())
+        .unwrap_or_default();
+    for dir in [
+        format!("{}/.imi", home),
+        format!("{}/.imi/modules", home),
+        format!("{}/.imi/profiles", home),
+        format!("{}/.imi/logs", home),
+    ] {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    Ok(())
+}

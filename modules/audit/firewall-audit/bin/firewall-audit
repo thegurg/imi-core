@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""firewall-audit — defensive audit module for imi-core.
+
+Detects firewall backend/status and flags risky inbound rules from a profile.
+Does not change any firewall state.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+ALLOWED_PORTS_DEFAULT = []
+
+
+def run(cmd):
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        return result.returncode, result.stdout.strip(), result.stderr.strip()
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        return 127, "", str(exc)
+
+
+def detect_backend():
+    for backend, cmd in [
+        ("nftables", ["nft", "list", "ruleset"]),
+        ("ufw", ["ufw", "status"]),
+        ("iptables", ["iptables", "-S"]),
+    ]:
+        if shutil.which(cmd[0]):
+            rc, out, err = run(cmd)
+            return backend, rc, out, err
+    return None, None, "", ""
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+    module_id = payload.get("module_id", "firewall-audit")
+    config = payload.get("config", {}) or {}
+    allowed = config.get("allowed_inbound_ports", ALLOWED_PORTS_DEFAULT)
+    required = bool(config.get("required", True))
+
+    findings = []
+    errors = []
+
+    backend, rc, out, err = detect_backend()
+    if backend is None:
+        findings.append({
+            "id": "FW-003",
+            "severity": "medium",
+            "title": "Firewall status could not be determined",
+            "description": "No supported firewall backend was available or queryable.",
+            "evidence": {"observed": "no backend detected"},
+            "recommendation": "Re-run with sufficient privileges to verify firewall status.",
+            "remediation": {"supported": False, "kind": "none"},
+            "tags": ["firewall", "audit"],
+        })
+    elif rc != 0:
+        errors.append({
+            "code": f"{backend.upper()}_STATUS_ERROR",
+            "message": f"{backend} query failed: rc={rc} ({err[:200]})",
+            "recoverable": True,
+        })
+        findings.append({
+            "id": "FW-003",
+            "severity": "medium",
+            "title": "Firewall status could not be determined",
+            "evidence": {"observed": err[:200]},
+            "recommendation": "Re-run with sufficient privileges to verify firewall status.",
+            "remediation": {"supported": False, "kind": "none"},
+            "tags": ["firewall", "audit"],
+        })
+    else:
+        # Look for obvious accept rules on ports outside the allowed set.
+        for line in out.splitlines():
+            if "accept" not in line.lower():
+                continue
+            for token in line.split():
+                if token.isdigit() and 1 <= int(token) <= 65535:
+                    port = int(token)
+                    if port not in allowed and allowed:
+                        findings.append({
+                            "id": "FW-001",
+                            "severity": "high",
+                            "title": f"Unexpected inbound port {port} allowed",
+                            "evidence": {"observed": line.strip()},
+                            "expected": f"only ports {allowed} allowed",
+                            "actual": f"port {port} accepted",
+                            "recommendation": "Restrict inbound rules to the approved allowlist.",
+                            "remediation": {"supported": False, "kind": "none"},
+                            "tags": ["firewall", "audit"],
+                        })
+                    break
+
+    status = "warning" if errors or findings else "ok"
+    out_obj = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out_obj, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

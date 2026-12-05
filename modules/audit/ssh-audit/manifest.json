@@ -1,0 +1,15 @@
+{
+  "contract_version": "1.0",
+  "id": "ssh-audit",
+  "version": "0.1.0",
+  "name": "SSH Audit",
+  "description": "Checks SSH daemon configuration for insecure settings",
+  "type": "audit",
+  "entrypoint": "./bin/ssh-audit",
+  "category": "audit",
+  "language": "python",
+  "supported_targets": [{"os": "linux", "distro": "ubuntu", "versions": ["24.04"], "roles": ["desktop", "server"]}],
+  "privileges": {"required": false, "mode": "unprivileged", "paths_read": ["/etc/ssh/sshd_config"]},
+  "timeout_ms": 30000,
+  "tags": ["ssh", "hardening", "audit"]
+}

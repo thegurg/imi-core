@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""python-audit — triage module for imi-core.
+
+Reads one ModuleInput JSON from stdin, writes one ModuleOutput JSON to stdout.
+Demonstrates the contract with a simple file/string triage analysis.
+"""
+
+import json
+import os
+import sys
+
+
+def make_finding(fid, title, severity, data, recommendation=None):
+    finding = {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "evidence": {"observed": data},
+    }
+    if recommendation:
+        finding["recommendation"] = recommendation
+    return finding
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "python-audit")
+    contract_version = payload.get("contract_version", "1.0")
+    target = payload.get("target", {})
+    value = target.get("value") or ""
+    flag_regex = target.get("flag_regex")
+
+    findings = []
+
+    if value:
+        findings.append(
+            make_finding(
+                "TRI-001",
+                "Target received for triage",
+                "info",
+                f"Received target: {value}",
+                "Review the reported target with additional analyzers.",
+            )
+        )
+        # If the target is a real file, report basic metadata.
+        if os.path.isfile(value):
+            try:
+                size = os.path.getsize(value)
+                findings.append(
+                    make_finding(
+                        "TRI-002",
+                        "File identified",
+                        "low",
+                        f"{value} is a file of {size} bytes",
+                        "Run deeper binary or forensic analysis on this file.",
+                    )
+                )
+            except OSError as exc:
+                findings.append(
+                    make_finding(
+                        "TRI-003",
+                        "File metadata unavailable",
+                        "low",
+                        f"Could not stat {value}: {exc}",
+                        "Check permissions and path validity.",
+                    )
+                )
+
+    if flag_regex:
+        findings.append(
+            make_finding(
+                "TRI-004",
+                "Flag pattern supplied",
+                "info",
+                f"Flag regex: {flag_regex}",
+                "Feed this pattern to CTF modules for targeted search.",
+            )
+        )
+
+    output = {
+        "contract_version": contract_version,
+        "module_id": module_id,
+        "module_version": "1.0.0",
+        "status": "ok",
+        "started_at": None,
+        "finished_at": None,
+        "findings": findings,
+        "errors": [],
+    }
+    sys.stdout.write(json.dumps(output, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
