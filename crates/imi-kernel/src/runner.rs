@@ -193,7 +193,12 @@ impl ContainerRunner {
 
 impl Default for ContainerRunner {
     fn default() -> Self {
-        Self::new("podman")
+        let engine = if which("podman").is_some() {
+            "podman"
+        } else {
+            "docker"
+        };
+        Self::new(engine)
     }
 }
 

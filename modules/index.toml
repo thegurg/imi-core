@@ -142,6 +142,16 @@ description = "File and target triage analyzer"
 tags = ["triage", "file", "analysis"]
 
 [[modules]]
+id = "container-demo"
+category = "utility"
+type = "utility"
+version = "0.1.0"
+language = "shell"
+path = "utility/container-demo"
+description = "Shell module used to verify the container runner adapter"
+tags = ["utility", "container", "demo"]
+
+[[modules]]
 id = "seeds"
 category = "utility"
 type = "utility"

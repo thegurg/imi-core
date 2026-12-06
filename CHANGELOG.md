@@ -7,6 +7,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Container adapter auto-detects podman/docker; verified end-to-end with Docker + alpine
+- `--image`, `--memory`, `--cpus` overrides for `imi-core run`
+- Nix adapter verified end-to-end on NixOS host via SSH
 - Registry-id installs: `plugin install <id> --registry-dir <dir>`
 - Secret redaction (T4), optional entrypoint SHA-256 verification (T6)
 - Web UI bearer-token auth (`--token`) and report persistence across restarts

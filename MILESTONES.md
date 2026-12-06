@@ -44,8 +44,8 @@ Status legend: `[x]` done · `[ ]` planned · `[-]` deferred
 ## M5 — Runs & isolation
 - [x] Container adapter resource limits (`memory_mb`, `cpus` → `--memory`, `--cpus`)
 - [x] Graceful degradation tests for missing container/nix runtimes
-- [ ] Verify container adapter end-to-end (blocked: no Docker daemon in this environment)
-- [ ] Verify Nix adapter end-to-end (blocked: nix not installed)
+- [x] Container adapter verified end-to-end with Docker + `alpine:3.20` (`container-demo` module)
+- [x] Nix adapter verified end-to-end on NixOS host via SSH (`nix-demo` module)
 - [ ] seccomp/AppArmor profiles
 
 ## M6 — Extended packs ✅

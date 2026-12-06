@@ -70,6 +70,15 @@ enum Commands {
         /// Flag regex
         #[arg(long)]
         flag_regex: Option<String>,
+        /// Container image override for the module's runner
+        #[arg(long)]
+        image: Option<String>,
+        /// Container memory limit in MiB
+        #[arg(long)]
+        memory: Option<u64>,
+        /// Container CPU quota
+        #[arg(long)]
+        cpus: Option<f32>,
     },
 
     /// Check module health
@@ -287,6 +296,9 @@ fn run() -> Result<ExitCode> {
             module,
             target,
             flag_regex,
+            image,
+            memory,
+            cpus,
         } => {
             // Build a temporary inline profile selecting just this module.
             let found = discover_modules(&modules)?;
@@ -308,12 +320,17 @@ fn run() -> Result<ExitCode> {
                 },
                 serde_json::json!({}),
             );
-            let options = imi_kernel::runner::RunOptions {
+            let mut options = imi_kernel::runner::RunOptions {
                 timeout_ms: m.manifest.timeout_ms,
                 max_output_bytes: 1_048_576,
                 extra_args: m.manifest.args.clone(),
                 ..Default::default()
             };
+            if let Some(img) = image {
+                options.image = img.clone();
+            }
+            options.memory_mb = *memory;
+            options.cpus = *cpus;
             let registry = imi_kernel::runner::default_registry();
             let exec = registry.execute(
                 &m.manifest.runner,

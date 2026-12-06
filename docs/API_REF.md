@@ -103,7 +103,8 @@ Run with `imi-tui --modules-dir modules --profiles-dir profiles`.
 ## CLI reference
 
 See `imi-core --help` and the [README](../README.md). The CLI also includes
-`imi-core report <file.json> [--format text|json] [--compliance]` to re-render
+`imi-core run <id> --target T [--image IMG] [--memory MB] [--cpus N]` to run a
+module with container overrides. `imi-core report <file.json> [--format text|json] [--compliance]` to re-render
 saved reports with optional CIS control annotations. `imi-core plugin install <id>
 --registry-dir <dir>` resolves registry ids from `modules/index.toml`.
 Exit codes:
