@@ -57,8 +57,8 @@ pub fn install_from_registry(registry_dir: &Path, modules_dir: &Path, id: &str) 
 
 fn install_from_git(modules_dir: &Path, url: &str) -> Result<PathBuf> {
     let repo_name = url
-        .split('/')
-        .last()
+        .rsplit('/')
+        .next()
         .unwrap_or("module")
         .trim_end_matches(".git")
         .to_string();

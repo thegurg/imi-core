@@ -50,7 +50,7 @@ pub fn redact_finding(finding: &mut Finding) {
         if let Some(v) = &mut ev.path {
             *v = redact_text(v);
         }
-        for (_, value) in ev.extra.iter_mut() {
+        for value in ev.extra.values_mut() {
             if let Some(s) = value.as_str() {
                 *value = serde_json::Value::String(redact_text(s));
             }

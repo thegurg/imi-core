@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use imi_kernel::{
     default_modules_dir, default_profiles_dir, discover_modules, run_scan, ScanOptions, ScanReport,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 #[derive(Parser, Debug)]
@@ -203,7 +203,7 @@ fn profiles_dir(cli: &Cli) -> PathBuf {
         .unwrap_or_else(default_profiles_dir)
 }
 
-fn resolve_profile(dir: &PathBuf, name: &str) -> PathBuf {
+fn resolve_profile(dir: &Path, name: &str) -> PathBuf {
     let p = PathBuf::from(name);
     if p.exists() {
         p

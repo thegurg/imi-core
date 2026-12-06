@@ -64,7 +64,18 @@ Status legend: `[x]` done · `[ ]` planned · `[-]` deferred
 - [x] Exploit helpers: `rop-gadget` search, `libc-identify` with bundled database
 
 Verified seccomp-in-container on both local Docker and the test laptop (podman-docker).
-AppArmor system-wide loading requires root + `apparmor_parser` (not available on the test host).
+AppArmor profile preprocessing verified on the test laptop with `apparmor_parser 4.1.8`
+after installing the `apparmor` package. Actual enforcement loading is blocked by that
+host's kernel not mounting the AppArmor securityfs (documented environment limit).
+
+## Audit (2026-12-06)
+- [x] `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets` clean
+- [x] Build clean, 26 tests passing
+- [x] All 21 module doctor checks pass
+- [x] All 3 profiles scan with 0 execution errors
+- [x] Web UI: auth, all endpoints, scan job, progress, reports, doctor verified
+- [x] TUI smoke, registry, compliance mapping, docs presence verified
+- [x] Fixed clippy warnings, container-demo baseline timeout, and AppArmor profile syntax (`deny network,`)
 
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)

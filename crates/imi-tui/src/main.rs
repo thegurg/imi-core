@@ -305,15 +305,15 @@ fn handle_key(app: &mut App, code: KeyCode) {
             app.input_mode = true;
             app.message = "Editing target. Enter/Esc to finish.".into();
         }
-        KeyCode::Left | KeyCode::Char('h') if app.view == View::Config => {
-            if !app.profiles.is_empty() {
-                app.profile_index = app.profile_index.saturating_sub(1);
-            }
+        KeyCode::Left | KeyCode::Char('h')
+            if app.view == View::Config && !app.profiles.is_empty() =>
+        {
+            app.profile_index = app.profile_index.saturating_sub(1);
         }
-        KeyCode::Right | KeyCode::Char('l') if app.view == View::Config => {
-            if !app.profiles.is_empty() {
-                app.profile_index = (app.profile_index + 1) % app.profiles.len();
-            }
+        KeyCode::Right | KeyCode::Char('l')
+            if app.view == View::Config && !app.profiles.is_empty() =>
+        {
+            app.profile_index = (app.profile_index + 1) % app.profiles.len();
         }
         _ => {}
     }

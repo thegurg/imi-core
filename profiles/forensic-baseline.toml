@@ -56,3 +56,7 @@ required = false
 [modules.binwalk-bridge.config]
 tool = "binwalk"
 timeout = 60
+
+# Demo module that requires a container image — disabled in baseline scans.
+[modules.container-demo]
+enabled = false

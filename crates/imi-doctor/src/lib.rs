@@ -6,7 +6,7 @@
 
 use imi_kernel::registry::find_module;
 use imi_module_api::Manifest;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 /// One doctor check result.
@@ -272,6 +272,6 @@ impl DoctorResult {
 }
 
 /// Convenience: doctor a directory by path.
-pub fn doctor_module(module_dir: &PathBuf) -> DoctorResult {
+pub fn doctor_module(module_dir: &Path) -> DoctorResult {
     DoctorResult::check(module_dir)
 }

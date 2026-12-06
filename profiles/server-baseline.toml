@@ -48,3 +48,7 @@ enabled = false
 
 [modules.findarat]
 enabled = false
+
+# Demo module that requires a container image — disabled in baseline scans.
+[modules.container-demo]
+enabled = false

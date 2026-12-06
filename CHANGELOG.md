@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Audit: clippy warnings resolved across all crates
+- Audit: `container-demo` disabled in baseline profiles (was timing out pulling an image)
+- Audit: AppArmor profiles are now self-contained and use valid `deny network,` syntax;
+  verified with `apparmor_parser -Q` on Arch
+
 ### Added
 - `sandbox enforce <id>` with optional `--install` (root + apparmor_parser)
 - Automatic seccomp application for container runs (`--apply-seccomp`)

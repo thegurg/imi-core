@@ -6,9 +6,7 @@ use imi_kernel::{
     discover_modules, run_scan, run_scan_with_progress, Profile, ScanEvent, ScanOptions,
 };
 use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn tmp_dir(name: &str) -> PathBuf {
@@ -21,7 +19,7 @@ fn tmp_dir(name: &str) -> PathBuf {
     dir
 }
 
-fn write_manifest(dir: &PathBuf, id: &str, entrypoint: &str, timeout: u64) {
+fn write_manifest(dir: &Path, id: &str, entrypoint: &str, timeout: u64) {
     fs::create_dir_all(dir.join("bin")).unwrap();
     let manifest = format!(
         r#"{{
@@ -39,7 +37,7 @@ fn write_manifest(dir: &PathBuf, id: &str, entrypoint: &str, timeout: u64) {
     fs::write(dir.join("manifest.json"), manifest).unwrap();
 }
 
-fn write_script(dir: &PathBuf, name: &str, body: &str) {
+fn write_script(dir: &Path, name: &str, body: &str) {
     let path = dir.join("bin").join(name);
     fs::write(&path, body).unwrap();
     #[cfg(unix)]
@@ -51,7 +49,7 @@ fn write_script(dir: &PathBuf, name: &str, body: &str) {
     }
 }
 
-fn write_profile(root: &PathBuf) -> PathBuf {
+fn write_profile(root: &Path) -> PathBuf {
     let path = root.join("profile.toml");
     fs::write(
         &path,

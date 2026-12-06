@@ -355,6 +355,7 @@ pub struct ModuleOutput {
 /// valid `ModuleOutput` as the authoritative result.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum StreamEvent {
     Log { level: String, msg: String },
     Progress { percent: u8, msg: String },

@@ -49,18 +49,18 @@ pub fn apparmor_profile(manifest: &Manifest) -> String {
         "profile {} flags=(attach_disconnected, complain) {{\n",
         name
     ));
-    out.push_str("  #include <abstractions/base>\n\n");
-
+    // Self-contained: no system includes, so the profile parses on any distro
+    // regardless of its tunables/abstractions package state.
     if manifest.privileges.required {
         out.push_str("  # Privileged module — review manually before enforcing.\n");
     }
     if manifest.privileges.paths_read.is_empty() {
-        out.push_str("  network none,\n");
+        out.push_str("  deny network,\n");
     } else {
         out.push_str("  network inet stream,\n  network inet dgram,\n");
     }
 
-    out.push_str(&format!("  / r,\n"));
+    out.push_str("  / r,\n");
     let entrypoint = manifest.entrypoint.trim_start_matches("./");
     out.push_str(&format!("  /**/{entrypoint} rix,\n"));
 
@@ -147,6 +147,7 @@ mod tests {
     fn apparmor_contains_declared_paths() {
         let profile = apparmor_profile(&sample_manifest());
         assert!(profile.contains("profile imi-sample"));
+        assert!(profile.contains("network inet stream,"));
         assert!(profile.contains("/etc/passwd r,"));
         assert!(profile.contains("/**/bin/sample rix,"));
     }
