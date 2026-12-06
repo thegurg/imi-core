@@ -12,6 +12,7 @@ pub mod registry;
 pub mod registry_index;
 pub mod report;
 pub mod runner;
+pub mod sandbox;
 pub mod validate;
 
 pub use audit::{run_scan, run_scan_with_progress, ScanOptions};
@@ -22,8 +23,8 @@ pub use registry::{discover_modules, find_module, DiscoveredModule};
 pub use registry_index::{is_registry_id, resolve_path, RegistryEntry, RegistryIndex};
 pub use report::{ModuleReport, ScanEvent, ScanReport, Summary};
 pub use runner::{
-    default_registry, run_module, ContainerRunner, Execution, NativeRunner, NixRunner, RunOptions,
-    RunnerAdapter, RunnerRegistry,
+    default_registry, run_module, BubblewrapRunner, ContainerRunner, Execution, NativeRunner,
+    NixRunner, RunOptions, RunnerAdapter, RunnerRegistry,
 };
 pub use validate::{validate_manifest, validate_output, ValidationError};
 

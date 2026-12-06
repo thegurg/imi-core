@@ -41,6 +41,7 @@ Helpers: `build_input(module_id, target, config)`, `build_output(...)`.
 | `NixRunner` | `nix develop` adapter |
 | `RunnerRegistry` / `default_registry()` | Adapter registry with native/container/nix |
 | `redact_text`, `redact_findings` | Secret-redaction filters (T4) |
+| `sandbox::apparmor_profile`, `sandbox::seccomp_profile` | Generate sandbox profiles from manifest privileges |
 | `verify_module`, `sha256_file` | Optional entrypoint SHA-256 verification (T6) |
 | `RegistryIndex`, `resolve_path`, `is_registry_id` | Module catalog / `plugin install <id>` |
 | `run_scan(ScanOptions)` | Full profile scan |
@@ -103,8 +104,10 @@ Run with `imi-tui --modules-dir modules --profiles-dir profiles`.
 ## CLI reference
 
 See `imi-core --help` and the [README](../README.md). The CLI also includes
-`imi-core run <id> --target T [--image IMG] [--memory MB] [--cpus N]` to run a
-module with container overrides. `imi-core report <file.json> [--format text|json] [--compliance]` to re-render
+`imi-core run <id> --target T [--image IMG] [--memory MB] [--cpus N] [--runner NAME]`
+to run a module with adapter overrides (`native`, `container`, `nix`, `bubblewrap`).
+`imi-core sandbox profile <id>` and `imi-core sandbox seccomp <id>` print
+generated AppArmor / Docker seccomp profiles from the module's declared privileges. `imi-core report <file.json> [--format text|json] [--compliance]` to re-render
 saved reports with optional CIS control annotations. `imi-core plugin install <id>
 --registry-dir <dir>` resolves registry ids from `modules/index.toml`.
 Exit codes:

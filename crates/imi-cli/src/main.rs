@@ -79,6 +79,9 @@ enum Commands {
         /// Container CPU quota
         #[arg(long)]
         cpus: Option<f32>,
+        /// Runner adapter override (native, container, nix, bubblewrap)
+        #[arg(long)]
+        runner: Option<String>,
     },
 
     /// Check module health
@@ -99,6 +102,12 @@ enum Commands {
         compliance: bool,
     },
 
+    /// Generate sandbox profiles for a module
+    Sandbox {
+        #[command(subcommand)]
+        command: SandboxCommands,
+    },
+
     /// Plugin management
     Plugin {
         #[command(subcommand)]
@@ -113,6 +122,20 @@ enum ModuleCommands {
         /// Filter by module type (audit, triage, forensic, ...)
         #[arg(long)]
         kind: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum SandboxCommands {
+    /// Print an AppArmor profile for a module
+    Profile {
+        /// Module id
+        module: String,
+    },
+    /// Print a Docker seccomp JSON profile for a module
+    Seccomp {
+        /// Module id
+        module: String,
     },
 }
 
@@ -299,6 +322,7 @@ fn run() -> Result<ExitCode> {
             image,
             memory,
             cpus,
+            runner,
         } => {
             // Build a temporary inline profile selecting just this module.
             let found = discover_modules(&modules)?;
@@ -332,13 +356,8 @@ fn run() -> Result<ExitCode> {
             options.memory_mb = *memory;
             options.cpus = *cpus;
             let registry = imi_kernel::runner::default_registry();
-            let exec = registry.execute(
-                &m.manifest.runner,
-                &m.manifest,
-                &m.module_dir,
-                &input,
-                &options,
-            );
+            let runner_name = runner.clone().unwrap_or_else(|| m.manifest.runner.clone());
+            let exec = registry.execute(&runner_name, &m.manifest, &m.module_dir, &input, &options);
 
             for event in &exec.stream_events {
                 match event {
@@ -399,6 +418,32 @@ fn run() -> Result<ExitCode> {
             } else {
                 Ok(ExitCode::from(1))
             }
+        }
+
+        Commands::Sandbox { command } => {
+            let found = discover_modules(&modules)?;
+            let module = found
+                .iter()
+                .find(|m| {
+                    m.manifest.id
+                        == match command {
+                            SandboxCommands::Profile { module }
+                            | SandboxCommands::Seccomp { module } => module.as_str(),
+                        }
+                })
+                .ok_or_else(|| anyhow::anyhow!("module not found"))?;
+            match command {
+                SandboxCommands::Profile { .. } => {
+                    println!(
+                        "{}",
+                        imi_kernel::sandbox::apparmor_profile(&module.manifest)
+                    );
+                }
+                SandboxCommands::Seccomp { .. } => {
+                    println!("{}", imi_kernel::sandbox::seccomp_profile(&module.manifest));
+                }
+            }
+            Ok(ExitCode::SUCCESS)
         }
 
         Commands::Plugin { command } => match command {

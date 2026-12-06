@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "rev-triage",
+  "version": "0.1.0",
+  "name": "Reverse Triage",
+  "description": "Magic detection, Shannon entropy, strings and flag search for binaries/files",
+  "type": "ctf",
+  "entrypoint": "./bin/triage",
+  "category": "rev",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["rev", "triage", "ctf", "static"],
+  "runner": "native"
+}

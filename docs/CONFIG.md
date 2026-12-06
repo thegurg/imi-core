@@ -68,6 +68,17 @@ enter findings or reports. The findarat wrapper requires explicit opt-in:
 authorize = true   # required before any network discovery runs
 ```
 
+### Sandbox adapters
+
+Set `runner` in a manifest to `bubblewrap` for namespace isolation (no network,
+unshared PID/IPC/UTS, read-only root except the module directory). Generate
+AppArmor or Docker seccomp profiles from the declared privileges:
+
+```bash
+imi-core sandbox profile ssh-audit --modules-dir modules
+imi-core sandbox seccomp ssh-audit --modules-dir modules
+```
+
 Web UI authentication (for non-local binding):
 
 ```bash

@@ -7,6 +7,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Bubblewrap runner adapter (network/PID/IPC/UTS namespace isolation)
+- `sandbox profile <id>` / `sandbox seccomp <id>` generators from declared privileges
+- `--runner` override for `imi-core run`
+- `pwn-checksec` and `rev-triage` modules
 - Container adapter auto-detects podman/docker; verified end-to-end with Docker + alpine
 - `--image`, `--memory`, `--cpus` overrides for `imi-core run`
 - Nix adapter verified end-to-end on NixOS host via SSH

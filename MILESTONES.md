@@ -46,14 +46,22 @@ Status legend: `[x]` done · `[ ]` planned · `[-]` deferred
 - [x] Graceful degradation tests for missing container/nix runtimes
 - [x] Container adapter verified end-to-end with Docker + `alpine:3.20` (`container-demo` module)
 - [x] Nix adapter verified end-to-end on NixOS host via SSH (`nix-demo` module)
-- [ ] seccomp/AppArmor profiles
+- [x] AppArmor profile generation (`imi-core sandbox profile <id>`)
+- [x] Docker seccomp profile generation (`imi-core sandbox seccomp <id>`)
+- [x] Bubblewrap adapter (network/PID/IPC/UTS isolation) verified end-to-end
 
 ## M6 — Extended packs ✅
 - [x] CTF: `rsa-check` (small e, Fermat, common modulus, Wiener) + `decoder-chain`
 - [x] Forensic bridges: exiftool, binwalk, nvox, gethisengine
 - [x] Network discovery requires explicit `authorize = true` in profile config
 - [x] CIS control mapping via `imi-core report --compliance`
-- [ ] More CTF solvers (pwn/rev) — follow-up
+- [x] pwn: `checksec` (NX, PIE, RELRO, canary, dangerous imports)
+- [x] rev: `triage` (magic, entropy, strings, flag search)
+
+## M7 — Possible follow-ups
+- [ ] Load generated AppArmor profiles automatically (requires root/policy decision)
+- [ ] Apply generated seccomp profile in container adapter automatically
+- [ ] More exploit-development helpers (ROP gadget search, libc database)
 
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)

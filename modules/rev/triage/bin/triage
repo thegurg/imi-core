@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""rev-triage — binary/file triage for imi-core.
+
+Magic-byte type detection, Shannon entropy, printable strings, and flag-regex
+search, with no external dependencies.
+"""
+
+import json
+import math
+import re
+import sys
+from collections import Counter
+
+MAGIC = [
+    (b"\x7fELF", "ELF executable"),
+    (b"MZ", "PE/DOS executable"),
+    (b"\x89PNG\r\n\x1a\n", "PNG image"),
+    (b"\xff\xd8\xff", "JPEG image"),
+    (b"PK\x03\x04", "ZIP archive"),
+    (b"\x1f\x8b", "gzip stream"),
+    (b"BZh", "bzip2 stream"),
+    (b"flag{", "flag-like text"),
+    (b"ctf{", "flag-like text"),
+]
+
+
+def entropy(data):
+    if not data:
+        return 0.0
+    counts = Counter(data)
+    n = len(data)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def finding(fid, severity, title, data, recommendation):
+    return {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "description": "Static triage observation.",
+        "evidence": {"observed": data[:500]},
+        "recommendation": recommendation,
+        "remediation": {"supported": False, "kind": "none"},
+        "tags": ["rev", "triage", "static"],
+    }
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "rev-triage")
+    target = payload.get("target", {}) or {}
+    value = target.get("value") or ""
+    flag_regex = target.get("flag_regex")
+
+    findings = []
+    errors = []
+    data = b""
+
+    if not value:
+        errors.append({"code": "NO_TARGET", "message": "no target supplied", "recoverable": True})
+    else:
+        try:
+            with open(value, "rb") as f:
+                data = f.read(1 << 20)
+        except OSError:
+            data = value.encode("utf-8", errors="replace")
+
+    if data:
+        detected = next((label for magic, label in MAGIC if data.startswith(magic)), "unknown / text")
+        findings.append(finding(
+            "REV-001", "info", f"Detected type: {detected}",
+            f"first bytes: {data[:16].hex()}",
+            "Use a type-specific analyzer for deeper inspection."
+        ))
+
+        ent = entropy(data)
+        findings.append(finding(
+            "REV-002", "low" if ent > 7.0 else "info", "Shannon entropy",
+            f"{ent:.3f} bits/byte over {len(data)} bytes",
+            "High entropy suggests compression or encryption." if ent > 7.0 else "Low entropy suggests plain text or simple structures."
+        ))
+
+        strings = [s.decode("ascii", "ignore") for s in re.findall(rb"[ -~]{6,}", data)]
+        if strings:
+            findings.append(finding(
+                "REV-003", "info", "Printable strings extracted",
+                f"{len(strings)} strings; first: {strings[:5]}",
+                "Review strings for paths, URLs and hints."
+            ))
+
+        if flag_regex:
+            try:
+                pattern = re.compile(flag_regex.encode() if isinstance(flag_regex, str) else flag_regex)
+                matches = [m.group(0).decode("utf-8", "replace") for m in pattern.finditer(data)][:20]
+                if matches:
+                    findings.append(finding(
+                        "REV-FLAG", "critical", "Flag pattern matched in raw bytes",
+                        ", ".join(matches),
+                        "Submit the matched flag."
+                    ))
+            except re.error as exc:
+                errors.append({"code": "INVALID_REGEX", "message": str(exc), "recoverable": True})
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "warning" if errors else "ok",
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

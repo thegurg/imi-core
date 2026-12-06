@@ -258,6 +258,66 @@ impl RunnerAdapter for ContainerRunner {
     }
 }
 
+/// Bubblewrap sandbox adapter. Runs the module with no network and isolated
+/// PID/IPC/UTS namespaces; the module directory is writable, the rest of the
+/// filesystem is read-only.
+pub struct BubblewrapRunner;
+
+impl RunnerAdapter for BubblewrapRunner {
+    fn name(&self) -> &str {
+        "bubblewrap"
+    }
+
+    fn execute(
+        &self,
+        manifest: &Manifest,
+        module_dir: &Path,
+        input: &ModuleInput,
+        options: &RunOptions,
+    ) -> Execution {
+        if which("bwrap").is_none() {
+            return error_execution("RUNNER_UNAVAILABLE", "bwrap not found on PATH", None);
+        }
+        let module_dir = module_dir
+            .canonicalize()
+            .unwrap_or_else(|_| module_dir.to_path_buf());
+        let dir = module_dir.to_string_lossy().to_string();
+        let entrypoint = format!("{}/{}", dir, manifest.entrypoint.trim_start_matches("./"));
+
+        let mut args = vec![
+            "--ro-bind".to_string(),
+            "/".to_string(),
+            "/".to_string(),
+            "--tmpfs".to_string(),
+            "/tmp".to_string(),
+            "--proc".to_string(),
+            "/proc".to_string(),
+            "--dev".to_string(),
+            "/dev".to_string(),
+            "--unshare-net".to_string(),
+            "--unshare-pid".to_string(),
+            "--unshare-ipc".to_string(),
+            "--unshare-uts".to_string(),
+            "--bind".to_string(),
+            dir.clone(),
+            dir.clone(),
+            "--chdir".to_string(),
+            dir,
+            entrypoint,
+        ];
+        args.extend(options.extra_args.clone());
+
+        execute_command(
+            "bwrap".to_string(),
+            args,
+            &module_dir,
+            input,
+            options,
+            &manifest.id,
+        )
+    }
+}
+
 /// Nix adapter. Runs the module entrypoint inside `nix develop` with the
 /// module's flake/shell definition.
 pub struct NixRunner;
@@ -312,6 +372,7 @@ pub fn default_registry() -> RunnerRegistry {
     let mut registry = RunnerRegistry::new();
     registry.register(Arc::new(ContainerRunner::default()));
     registry.register(Arc::new(NixRunner));
+    registry.register(Arc::new(BubblewrapRunner));
     registry
 }
 

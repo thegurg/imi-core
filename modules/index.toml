@@ -112,6 +112,16 @@ description = "Wraps the nvox steganography/forensic framework as an imi-core mo
 tags = ["forensic", "steganography", "external", "ctf"]
 
 [[modules]]
+id = "pwn-checksec"
+category = "pwn"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "pwn/checksec"
+description = "Pure-Python ELF hardening triage: NX, PIE, RELRO, canary, dangerous imports"
+tags = ["pwn", "elf", "ctf", "exploit"]
+
+[[modules]]
 id = "findarat"
 category = "recon"
 type = "recon"
@@ -120,6 +130,16 @@ language = "python"
 path = "recon/findarat"
 description = "Wraps findarat IPv4 discovery into the imi-core contract"
 tags = ["recon", "network", "external", "linux"]
+
+[[modules]]
+id = "rev-triage"
+category = "rev"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "rev/triage"
+description = "Magic detection, Shannon entropy, strings and flag search for binaries/files"
+tags = ["rev", "triage", "ctf", "static"]
 
 [[modules]]
 id = "go-scan"

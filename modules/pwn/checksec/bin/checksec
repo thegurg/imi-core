@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""pwn-checksec — ELF hardening triage for imi-core.
+
+Pure-Python ELF header/program-header parser. Reports NX stack, PIE, RELRO,
+stack canary, and dangerous imported functions without external tools.
+"""
+
+import json
+import struct
+import sys
+
+
+def finding(fid, severity, title, data, recommendation):
+    return {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "description": "ELF hardening property observed during triage.",
+        "evidence": {"observed": data},
+        "recommendation": recommendation,
+        "remediation": {"supported": False, "kind": "none"},
+        "tags": ["pwn", "elf", "exploit"],
+    }
+
+
+def parse_elf(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:4] != b"\x7fELF":
+        return None, "not an ELF file"
+    cls = data[4]  # 1 = 32-bit, 2 = 64-bit
+    endian = "<" if data[5] == 1 else ">"
+    if cls == 2:
+        e_type, = struct.unpack_from(endian + "H", data, 16)
+        e_phoff, = struct.unpack_from(endian + "Q", data, 32)
+        e_phentsize, e_phnum = struct.unpack_from(endian + "HH", data, 54)
+    elif cls == 1:
+        e_type, = struct.unpack_from(endian + "H", data, 16)
+        e_phoff, = struct.unpack_from(endian + "I", data, 28)
+        e_phentsize, e_phnum = struct.unpack_from(endian + "HH", data, 42)
+    else:
+        return None, "unknown ELF class"
+
+    segments = []
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        if off + e_phentsize > len(data):
+            break
+        if cls == 2:
+            # Elf64_Phdr: type(4) flags(4) offset(8) vaddr(8) paddr(8) filesz(8)
+            p_type, p_flags = struct.unpack_from(endian + "II", data, off)
+            p_offset, = struct.unpack_from(endian + "Q", data, off + 8)
+            p_filesz, = struct.unpack_from(endian + "Q", data, off + 32)
+        else:
+            # Elf32_Phdr: type(4) offset(4) vaddr(4) paddr(4) filesz(4) ... flags(24)
+            p_type, = struct.unpack_from(endian + "I", data, off)
+            p_offset, = struct.unpack_from(endian + "I", data, off + 4)
+            p_filesz, = struct.unpack_from(endian + "I", data, off + 16)
+            p_flags, = struct.unpack_from(endian + "I", data, off + 24)
+        segments.append((p_type, p_flags, p_offset, p_filesz))
+
+    return {
+        "data": data,
+        "class": 64 if cls == 2 else 32,
+        "endian": "little" if endian == "<" else "big",
+        "endian_char": endian,
+        "type": e_type,
+        "segments": segments,
+    }, None
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "pwn-checksec")
+    target = payload.get("target", {}) or {}
+    value = target.get("value") or ""
+
+    findings = []
+    errors = []
+
+    if not value:
+        errors.append({"code": "NO_TARGET", "message": "no ELF target supplied", "recoverable": True})
+    else:
+        elf, error = parse_elf(value)
+        if error:
+            errors.append({"code": "INVALID_ELF", "message": error, "recoverable": True})
+        else:
+            segments = elf["segments"]
+            has_interp = any(t == 3 for t, *_ in segments)
+            is_dyn = elf["type"] == 3
+            pie = is_dyn and has_interp
+
+            # Only PT_GNU_STACK controls stack executability; PT_LOAD execute
+            # bits are normal (text segment) and must not be treated as NX loss.
+            gnu_stack = next((f for t, f, *_ in segments if t == 0x6474E551), 6)
+            nx = not (gnu_stack & 1)  # PF_X = 1, PF_W = 2, PF_R = 4
+
+            # PT_GNU_RELRO is 0x6474e552; PT_GNU_STACK is 0x6474e551.
+            gnu_relro = any(t == 0x6474E552 for t, *_ in segments)
+
+            # BIND_NOW is a dynamic tag (DT_BIND_NOW=24, DT_FLAGS=30 with
+            # DF_BIND_NOW=0x8), not a program header type.
+            blob = elf["data"]
+            bind_now = False
+            entsize = 16 if elf["class"] == 64 else 8
+            for t, _f, off, size in segments:
+                if t != 2:  # PT_DYNAMIC
+                    continue
+                for pos in range(off, off + size - entsize + 1, entsize):
+                    if elf["class"] == 64:
+                        tag, val = struct.unpack_from(elf["endian_char"] + "QQ", blob, pos)
+                    else:
+                        tag, val = struct.unpack_from(elf["endian_char"] + "II", blob, pos)
+                    if tag in (24,):  # DT_BIND_NOW
+                        bind_now = True
+                    if tag == 30 and (val & 0x8):  # DT_FLAGS / DF_BIND_NOW
+                        bind_now = True
+                    if tag == 0x6FFFFFFB and (val & 0x1):  # DT_FLAGS_1 / DF_1_NOW
+                        bind_now = True
+            full_relro = gnu_relro and bind_now
+
+            blob = elf["data"]
+            canary = b"__stack_chk_fail" in blob
+            dangerous = [name.decode() for name in
+                         (b"gets", b"system", b"execve", b"strcpy", b"printf", b"read")
+                         if name in blob]
+
+            findings.append(finding(
+                "CS-ARCH", "info", "ELF architecture",
+                f"{elf['class']}-bit {elf['endian']}", "Use matching exploit primitives."
+            ))
+            findings.append(finding(
+                "CS-PIE", "low" if pie else "medium",
+                "PIE enabled" if pie else "No PIE (fixed base address)",
+                f"e_type={elf['type']}, PT_INTERP={has_interp}",
+                "Use PIE-safe techniques." if pie else "Fixed addresses simplify exploitation."
+            ))
+            findings.append(finding(
+                "CS-NX", "low" if nx else "high",
+                "NX stack enabled" if nx else "Executable stack",
+                f"PT_GNU_STACK executable={not nx}",
+                "Avoid stack-shellcode techniques." if nx else "Executable stack enables shellcode."
+            ))
+            findings.append(finding(
+                "CS-RELRO", "low" if full_relro else "medium",
+                "Full RELRO" if full_relro else ("Partial RELRO" if gnu_relro else "No RELRO"),
+                f"GNU_RELRO={gnu_relro}, BIND_NOW={bind_now}",
+                "GOT overwrite is harder with full RELRO." if full_relro else "Check GOT overwrite primitives."
+            ))
+            findings.append(finding(
+                "CS-CANARY", "low" if canary else "high",
+                "Stack canary present" if canary else "No stack canary",
+                f"__stack_chk_fail={'found' if canary else 'absent'}",
+                "Bypass canary or target non-stack overflows." if canary else "Direct stack overflow possible."
+            ))
+            if dangerous:
+                findings.append(finding(
+                    "CS-IMPORT", "medium", "Dangerous imports present",
+                    ", ".join(dangerous),
+                    "Target these imported functions for exploitation."
+                ))
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "warning" if errors else "ok",
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
