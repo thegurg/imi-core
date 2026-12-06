@@ -26,32 +26,34 @@ Status legend: `[x]` done · `[ ]` planned · `[-]` deferred
 - [x] Module registry index (`modules/index.toml`)
 - [x] Milestones and separate-repo plan
 
-## M3 — Module repository (next)
-- [ ] Create `/home/persius/dev/imi-modules` repository skeleton
-- [ ] Copy current 13 modules + registry into it
-- [ ] Add `sync-from-imi-core.sh` helper
-- [ ] Keep `imi-core/modules/` for development; document migration
-- [ ] Teach `plugin install` to resolve registry ids → Git URLs
+## M3 — Module repository ✅
+- [x] Create `/home/persius/dev/imi-modules` repository skeleton
+- [x] Copy modules + registry into it
+- [x] Add `sync-from-imi-core.sh` helper
+- [x] Keep `imi-core/modules/` for development; document migration
+- [x] Teach `plugin install <id>` to resolve registry ids (via `--registry-dir`)
 
-## M4 — Hardening & quality
-- [ ] Secret-redaction filters in reports (T4)
-- [ ] Module signature / hash verification (T6)
-- [ ] Golden JSON report fixtures
-- [ ] Contract fuzzing
-- [ ] Web UI auth token (`--token`) for non-local binding
-- [ ] Persist web reports across restarts (already saved to `reports/`; add API reload)
+## M4 — Hardening & quality ✅
+- [x] Secret-redaction filters in reports (T4)
+- [x] Module entrypoint SHA-256 verification (T6)
+- [x] Golden JSON report fixture test
+- [x] Contract fuzzing test (11 malformed outputs)
+- [x] Web UI auth token (`--token`)
+- [x] Persist web reports across restarts (loaded from `reports/` on startup)
 
 ## M5 — Runs & isolation
-- [ ] Verify container adapter end-to-end with a real image
-- [ ] Verify Nix adapter with a real flake
-- [ ] cgroups CPU/memory limits
+- [x] Container adapter resource limits (`memory_mb`, `cpus` → `--memory`, `--cpus`)
+- [x] Graceful degradation tests for missing container/nix runtimes
+- [ ] Verify container adapter end-to-end (blocked: no Docker daemon in this environment)
+- [ ] Verify Nix adapter end-to-end (blocked: nix not installed)
 - [ ] seccomp/AppArmor profiles
 
-## M6 — Extended packs
-- [ ] More CTF modules (RSA, pwn, rev solvers)
-- [ ] More forensic bridges (binwalk, exiftool, steghide)
-- [ ] Network pack: active scans with explicit authorization flags
-- [ ] Compliance mapping (CIS baseline) as a report layer
+## M6 — Extended packs ✅
+- [x] CTF: `rsa-check` (small e, Fermat, common modulus, Wiener) + `decoder-chain`
+- [x] Forensic bridges: exiftool, binwalk, nvox, gethisengine
+- [x] Network discovery requires explicit `authorize = true` in profile config
+- [x] CIS control mapping via `imi-core report --compliance`
+- [ ] More CTF solvers (pwn/rev) — follow-up
 
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)

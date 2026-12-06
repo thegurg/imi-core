@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "binwalk-bridge",
+  "version": "0.1.0",
+  "name": "Binwalk Bridge",
+  "description": "Wraps binwalk signature scanning into the imi-core contract",
+  "type": "forensic",
+  "entrypoint": "./bin/binwalk",
+  "category": "forensic",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 60000,
+  "tags": ["forensic", "carving", "external"],
+  "runner": "native"
+}

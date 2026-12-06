@@ -62,6 +62,36 @@ description = "Recursive Base64/Base32/hex/URL/ROT13/XOR decoder with flag searc
 tags = ["ctf", "decoder", "crypto"]
 
 [[modules]]
+id = "rsa-check"
+category = "ctf"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "ctf/rsa-check"
+description = "Classic RSA attacks: small e, Fermat, common modulus, Wiener"
+tags = ["ctf", "crypto", "rsa"]
+
+[[modules]]
+id = "binwalk-bridge"
+category = "forensic"
+type = "forensic"
+version = "0.1.0"
+language = "python"
+path = "forensic/binwalk-bridge"
+description = "Wraps binwalk signature scanning into the imi-core contract"
+tags = ["forensic", "carving", "external"]
+
+[[modules]]
+id = "exiftool-bridge"
+category = "forensic"
+type = "forensic"
+version = "0.1.0"
+language = "python"
+path = "forensic/exiftool-bridge"
+description = "Wraps exiftool metadata extraction into the imi-core contract"
+tags = ["forensic", "metadata", "external"]
+
+[[modules]]
 id = "gethisengine"
 category = "forensic"
 type = "forensic"

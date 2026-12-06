@@ -175,6 +175,9 @@ pub struct Manifest {
     /// Optional runner adapter (native, container, nix).
     #[serde(default = "default_runner")]
     pub runner: String,
+    /// Optional SHA-256 of the entrypoint for integrity verification (T6).
+    #[serde(default)]
+    pub entrypoint_sha256: Option<String>,
     /// CLI arguments forwarded by the kernel (imi-core convention).
     #[serde(default)]
     pub args: Vec<String>,

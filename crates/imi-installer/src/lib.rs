@@ -26,6 +26,35 @@ pub fn install(modules_dir: &Path, source: &str) -> Result<PathBuf> {
     Ok(target_dir)
 }
 
+/// Install a module by registry id from a catalog directory.
+pub fn install_from_registry(registry_dir: &Path, modules_dir: &Path, id: &str) -> Result<PathBuf> {
+    let index = imi_kernel::registry_index::RegistryIndex::from_modules_dir(registry_dir)?;
+    let entry = index.find(id).ok_or_else(|| {
+        anyhow::anyhow!("module '{}' not found in registry {:?}", id, registry_dir)
+    })?;
+
+    let source = registry_dir.join(&entry.path);
+    if !source.exists() {
+        bail!("registry source missing: {}", source.display());
+    }
+
+    let category = if entry.category.is_empty() {
+        "misc".to_string()
+    } else {
+        entry.category.clone()
+    };
+    let target = modules_dir.join(&category).join(id);
+
+    if target.exists() {
+        fs::remove_dir_all(&target)?;
+    }
+    copy_dir_all(&source, &target)
+        .with_context(|| format!("failed to copy {} → {}", source.display(), target.display()))?;
+    println!("Installed '{}' from registry → {}", id, target.display());
+    post_install(&target)?;
+    Ok(target)
+}
+
 fn install_from_git(modules_dir: &Path, url: &str) -> Result<PathBuf> {
     let repo_name = url
         .split('/')
@@ -237,6 +266,7 @@ pub fn new_module(modules_dir: &Path, category: &str, id: &str, language: &str) 
         doctor_cmd: None,
         installer_cmd: None,
         runner: "native".to_string(),
+        entrypoint_sha256: None,
         args: vec![],
     };
 

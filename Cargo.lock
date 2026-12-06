@@ -812,8 +812,10 @@ dependencies = [
  "anyhow",
  "dirs",
  "imi-module-api",
+ "regex",
  "serde",
  "serde_json",
+ "sha2",
  "toml",
  "walkdir",
 ]

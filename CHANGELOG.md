@@ -7,6 +7,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Registry-id installs: `plugin install <id> --registry-dir <dir>`
+- Secret redaction (T4), optional entrypoint SHA-256 verification (T6)
+- Web UI bearer-token auth (`--token`) and report persistence across restarts
+- Golden report fixture and contract fuzzing tests
+- Container CPU/memory limits (`--memory`, `--cpus`)
+- CTF `rsa-check`; forensic bridges for exiftool and binwalk
+- Explicit `authorize = true` gate for network discovery
+- CIS control mapping via `report --compliance`
 - Full static Web UI (dashboard, modules, scan trigger, live progress, report viewer, doctor)
   with REST API: `/api/profiles`, `/api/scan`, `/api/scan/status`, `/api/reports`, `/api/reports/:id`, `/api/doctor/:id`
 - TUI upgraded with Report viewer, Config view, and module detail/doctor pane

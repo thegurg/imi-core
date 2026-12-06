@@ -17,9 +17,9 @@ generated from the manifests. Each entry records:
 | `audit/` | Defensive Linux security checks | ssh-audit, fs-permissions, user-auth, firewall-audit, ssh-private-keys-audit |
 | `triage/` | File and artifact analysis | python-audit, go-scan |
 | `web/` | Web reconnaissance | web-recon |
-| `forensic/` | External forensic tool bridges | nvox, gethisengine |
-| `recon/` | Network discovery bridge | findarat |
-| `ctf/` | CTF utilities | decoder-chain |
+| `forensic/` | External forensic tool bridges | nvox, gethisengine, exiftool-bridge, binwalk-bridge |
+| `recon/` | Network discovery bridge (authorization-gated) | findarat |
+| `ctf/` | CTF utilities | decoder-chain, rsa-check |
 | `utility/` | Self-hosted / small tools | seeds |
 
 ## 3. Future: separate `imi-modules` repository
@@ -59,4 +59,10 @@ entrypoint, then:
 
 ```bash
 imi-core plugin install https://github.com/user/my-module.git
+```
+
+Or install by registry id from a catalog directory:
+
+```bash
+imi-core plugin install ssh-audit --registry-dir /home/persius/dev/imi-modules/modules
 ```

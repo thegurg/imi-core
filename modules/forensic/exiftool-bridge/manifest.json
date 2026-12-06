@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "exiftool-bridge",
+  "version": "0.1.0",
+  "name": "ExifTool Bridge",
+  "description": "Wraps exiftool metadata extraction into the imi-core contract",
+  "type": "forensic",
+  "entrypoint": "./bin/exiftool",
+  "category": "forensic",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}, {"os": "darwin"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["forensic", "metadata", "external"],
+  "runner": "native"
+}

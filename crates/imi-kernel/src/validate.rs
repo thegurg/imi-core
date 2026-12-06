@@ -102,6 +102,14 @@ pub fn validate_manifest(m: &Manifest) -> Vec<ValidationError> {
             "runner must not be empty",
         ));
     }
+    if let Some(hash) = &m.entrypoint_sha256 {
+        if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            errs.push(ValidationError::new(
+                "MANIFEST_HASH_INVALID",
+                "entrypoint_sha256 must be 64 hex characters",
+            ));
+        }
+    }
 
     errs
 }

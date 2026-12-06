@@ -61,7 +61,19 @@ timeout = 120
 ```
 
 The gethisengine wrapper never passes `--reveal`: decrypted secrets never
-enter findings or reports.
+enter findings or reports. The findarat wrapper requires explicit opt-in:
+
+```toml
+[modules.findarat.config]
+authorize = true   # required before any network discovery runs
+```
+
+Web UI authentication (for non-local binding):
+
+```bash
+imi-web --bind 0.0.0.0:8080 --token my-secret-token
+# clients: Authorization: Bearer my-secret-token
+```
 
 ### Runner selection
 

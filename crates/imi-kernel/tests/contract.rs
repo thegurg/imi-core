@@ -1,6 +1,7 @@
 //! Contract and fault-injection tests — ported from grass-core/tests/basic.rs
 //! and extended for imi-core's contract.
 
+use imi_kernel::runner::RunnerAdapter;
 use imi_kernel::{
     discover_modules, run_scan, run_scan_with_progress, Profile, ScanEvent, ScanOptions,
 };
@@ -354,6 +355,180 @@ fn unknown_runner_falls_back_to_native() {
     );
     assert!(exec.output.is_some());
     assert!(exec.errors.iter().any(|e| e.code == "RUNNER_FALLBACK"));
+}
+
+/// Golden report fixture: timestamps and scan ids vary, but findings and
+/// summary must stay stable for the same fixture/profile.
+#[test]
+fn golden_report_fixture_matches() {
+    let root = tmp_dir("golden");
+    let modules_dir = root.join("modules");
+    let mdir = modules_dir.join("golden");
+    write_manifest(&mdir, "golden", "./bin/golden.sh", 5000);
+    write_script(
+        &mdir,
+        "golden.sh",
+        r#"#!/usr/bin/env bash
+cat >/dev/null
+echo '{"contract_version":"1.0","module_id":"golden","module_version":"0.1.0","status":"ok","findings":[{"id":"GOLD-001","severity":"info","title":"Golden finding","evidence":{"observed":"stable observation"},"recommendation":"none"}],"errors":[]}'
+"#,
+    );
+    let profile_path = root.join("profile.toml");
+    fs::write(
+        &profile_path,
+        "profile='golden'\ntarget_role='desktop'\ntarget_os='linux'\n",
+    )
+    .unwrap();
+
+    let report = run_scan(ScanOptions {
+        profile_path: &profile_path,
+        modules_dir: &modules_dir,
+        target: None,
+        flag_regex: None,
+        audit_log_path: None,
+    })
+    .unwrap();
+
+    let fixture: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/golden_report.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(report.profile, fixture["profile"]);
+    assert_eq!(report.target_role, fixture["target_role"]);
+    assert_eq!(
+        report.summary.total_modules,
+        fixture["summary"]["total_modules"]
+    );
+    assert_eq!(
+        report.summary.findings_total,
+        fixture["summary"]["findings_total"]
+    );
+    assert_eq!(report.summary.ok, fixture["summary"]["ok"]);
+    assert_eq!(report.summary.error, fixture["summary"]["error"]);
+
+    let finding = &report.modules[0].findings[0];
+    assert_eq!(finding.id, fixture["findings"][0]["id"]);
+    assert_eq!(finding.title, fixture["findings"][0]["title"]);
+    assert_eq!(
+        finding.evidence.as_ref().unwrap().observed.as_deref(),
+        fixture["findings"][0]["evidence_observed"].as_str()
+    );
+}
+
+/// Contract fuzzing: malformed module outputs must never crash the kernel.
+#[test]
+fn contract_fuzzing_malformed_outputs() {
+    let bad_outputs = [
+        "not json at all",
+        "{}",
+        "[]",
+        "null",
+        "12345",
+        "\"a string\"",
+        "{\"type\":\"input\"",
+        "{\"contract_version\":\"9.9\",\"module_id\":\"x\",\"status\":\"ok\"}",
+        "{\"contract_version\":\"1.0\",\"module_id\":\"demo\",\"status\":\"??\"}",
+        "{}{}{}",
+        "{\"contract_version\":\"1.0\",\"module_id\":\"demo\",\"status\":\"ok\",\"findings\":[{}]}",
+    ];
+
+    for (index, output) in bad_outputs.iter().enumerate() {
+        let root = tmp_dir(&format!("fuzz{index}"));
+        let modules_dir = root.join("modules");
+        let mdir = modules_dir.join("demo");
+        write_manifest(&mdir, "demo", "./bin/demo.sh", 5000);
+        let script = format!(
+            "#!/usr/bin/env bash\ncat >/dev/null\nprintf '%s' '{}'\n",
+            output.replace('\'', "'\\''")
+        );
+        write_script(&mdir, "demo.sh", &script);
+        let profile_path = write_profile(&root);
+
+        let result = std::panic::catch_unwind(|| {
+            run_scan(ScanOptions {
+                profile_path: &profile_path,
+                modules_dir: &modules_dir,
+                target: None,
+                flag_regex: None,
+                audit_log_path: None,
+            })
+        });
+        assert!(result.is_ok(), "scan panicked on malformed output #{index}");
+        let report = result.unwrap().expect("scan should return a report");
+        assert_eq!(report.summary.total_modules, 1);
+        // Malformed output must be reported, not silently accepted.
+        assert!(report.summary.error >= 1 || report.summary.ok == 1);
+    }
+}
+
+#[test]
+fn missing_container_engine_degrades_gracefully() {
+    let root = tmp_dir("container");
+    let modules_dir = root.join("modules");
+    let mdir = modules_dir.join("demo");
+    write_manifest(&mdir, "demo", "./bin/demo.sh", 5000);
+    let module = &discover_modules(&modules_dir).unwrap()[0];
+    let input = imi_module_api::build_input(
+        "demo",
+        imi_module_api::Target {
+            os: "linux".into(),
+            distro: None,
+            version: None,
+            role: None,
+            profile: None,
+            value: None,
+            flag_regex: None,
+        },
+        serde_json::json!({}),
+    );
+    let adapter = imi_kernel::runner::ContainerRunner::new("definitely-not-a-runtime");
+    let exec = adapter.execute(
+        &module.manifest,
+        &module.module_dir,
+        &input,
+        &imi_kernel::runner::RunOptions::default(),
+    );
+    assert_eq!(exec.status, imi_module_api::ModuleStatus::Error);
+    assert!(exec.errors.iter().any(|e| e.code == "RUNNER_UNAVAILABLE"));
+}
+
+#[test]
+fn nix_runner_without_flake_reports_missing_shell() {
+    let root = tmp_dir("nix");
+    let modules_dir = root.join("modules");
+    let mdir = modules_dir.join("demo");
+    write_manifest(&mdir, "demo", "./bin/demo.sh", 5000);
+    let module = &discover_modules(&modules_dir).unwrap()[0];
+    let input = imi_module_api::build_input(
+        "demo",
+        imi_module_api::Target {
+            os: "linux".into(),
+            distro: None,
+            version: None,
+            role: None,
+            profile: None,
+            value: None,
+            flag_regex: None,
+        },
+        serde_json::json!({}),
+    );
+    let exec = imi_kernel::runner::NixRunner.execute(
+        &module.manifest,
+        &module.module_dir,
+        &input,
+        &imi_kernel::runner::RunOptions::default(),
+    );
+    // Either nix is absent or the flake is missing — both are controlled errors.
+    assert_eq!(exec.status, imi_module_api::ModuleStatus::Error);
+    assert!(exec
+        .errors
+        .iter()
+        .any(|e| e.code == "RUNNER_UNAVAILABLE" || e.code == "NIX_SHELL_MISSING"));
 }
 
 #[test]

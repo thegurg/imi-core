@@ -117,6 +117,22 @@ impl DoctorResult {
                 }
             }
 
+            // Integrity (optional hash declared in manifest).
+            if m.entrypoint_sha256.is_some() {
+                match imi_kernel::integrity::verify_module(module_dir, m) {
+                    Ok(()) => checks.push(DoctorCheck {
+                        name: "entrypoint_hash".into(),
+                        passed: true,
+                        details: "SHA-256 matches manifest".into(),
+                    }),
+                    Err(e) => checks.push(DoctorCheck {
+                        name: "entrypoint_hash".into(),
+                        passed: false,
+                        details: e.to_string(),
+                    }),
+                }
+            }
+
             // Hooks.
             for (name, cmd) in [
                 ("doctor_cmd", &m.doctor_cmd),

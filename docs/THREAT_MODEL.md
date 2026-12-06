@@ -61,6 +61,9 @@ All are validated before use in critical operations.
 
 - [x] Direct process spawn, no `sh -c`
 - [x] Manifest/input/output validation with error codes
+- [x] Secret-redaction filters on all findings and error messages (T4)
+- [x] Optional entrypoint SHA-256 verification before execution (T6)
+- [x] Explicit `authorize = true` gate for network discovery modules
 - [x] Per-module timeout
 - [x] stdout/stderr size limits
 - [x] Path validation and entrypoint containment

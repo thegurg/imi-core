@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""rsa-check — CTF module for imi-core.
+
+Classic RSA attacks: small e (exact root), close primes (Fermat),
+common modulus (GCD across multiple n), and Wiener's attack.
+Reads n/e/c values from the target file or string; emits findings.
+"""
+
+import json
+import math
+import re
+import sys
+
+
+def iroot(n, k):
+    if n < 0:
+        return None
+    lo, hi = 0, 1 << ((n.bit_length() // k) + 1)
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        p = mid ** k
+        if p == n:
+            return mid
+        if p < n:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return None
+
+
+def fermat(n, iterations=100000):
+    a = math.isqrt(n)
+    if a * a < n:
+        a += 1
+    for _ in range(iterations):
+        b2 = a * a - n
+        b = math.isqrt(b2)
+        if b * b == b2:
+            return a - b, a + b
+        a += 1
+    return None
+
+
+def wiener(e, n):
+    def continued_fraction(a, b):
+        while b:
+            q = a // b
+            yield q
+            a, b = b, a % b
+
+    def convergents(cf):
+        p0, p1, q0, q1 = 0, 1, 1, 0
+        for q in cf:
+            p0, p1 = p1, q * p1 + p0
+            q0, q1 = q1, q * q1 + q0
+            yield p1, q1
+
+    for k, d in convergents(continued_fraction(e, n)):
+        if k == 0:
+            continue
+        if (e * d - 1) % k != 0:
+            continue
+        phi = (e * d - 1) // k
+        s = n - phi + 1
+        disc = s * s - 4 * n
+        if disc < 0:
+            continue
+        t = math.isqrt(disc)
+        if t * t == disc and (s + t) % 2 == 0:
+            return d
+    return None
+
+
+def finding(fid, title, data, severity="critical"):
+    return {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "description": "RSA recovery succeeded via a classic attack.",
+        "evidence": {"observed": data[:500]},
+        "recommendation": "Convert the recovered m to bytes and submit as the flag.",
+        "remediation": {"supported": False, "kind": "none"},
+        "tags": ["ctf", "crypto", "rsa"],
+    }
+
+
+def long_to_bytes(m):
+    return m.to_bytes((m.bit_length() + 7) // 8, "big")
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "rsa-check")
+    config = payload.get("config", {}) or {}
+    target_obj = payload.get("target", {}) or {}
+    value = target_obj.get("value") or ""
+
+    text = value
+    if value and len(value) < 4096:
+        try:
+            with open(value, "r", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            pass
+
+    nums = [int(x, 0) for x in re.findall(r"\b(0x[0-9a-fA-F]+|\d{2,})\b", text)]
+    findings = []
+    errors = []
+
+    # Common modulus: gcd across any pair of n-like numbers.
+    for i in range(min(len(nums), 12)):
+        for j in range(i + 1, min(len(nums), 12)):
+            g = math.gcd(nums[i], nums[j])
+            if g > 1:
+                findings.append(finding(
+                    "RSA-GCD",
+                    "Common factor found (common modulus)",
+                    f"gcd({nums[i]}, {nums[j]}) = {g}",
+                ))
+
+    # Treat triples (n, e, c) heuristically: use largest as n.
+    if len(nums) >= 3:
+        n, e, c = nums[0], nums[1], nums[2]
+        for label, n_candidate in [("n", n)]:
+            # Small e exact root.
+            root = iroot(c, e) if 1 < e < 128 else None
+            if root is not None:
+                findings.append(finding(
+                    "RSA-SMALL-E",
+                    "Small exponent attack succeeded",
+                    f"m = {root} -> {long_to_bytes(root)!r}",
+                ))
+
+            # Fermat.
+            factors = fermat(n_candidate, int(config.get("fermat_iterations", 100000)))
+            if factors:
+                p, q = factors
+                phi = (p - 1) * (q - 1)
+                if math.gcd(e, phi) == 1:
+                    d = pow(e, -1, phi)
+                    m = pow(c, d, n_candidate)
+                    findings.append(finding(
+                        "RSA-FERMAT",
+                        "Fermat factorization succeeded",
+                        f"p={p}, q={q}, m -> {long_to_bytes(m)!r}",
+                    ))
+
+            # Wiener.
+            d = wiener(e, n_candidate)
+            if d:
+                m = pow(c, d, n_candidate)
+                findings.append(finding(
+                    "RSA-WIENER",
+                    "Wiener attack succeeded",
+                    f"d={d}, m -> {long_to_bytes(m)!r}",
+                ))
+    else:
+        errors.append({
+            "code": "INSUFFICIENT_DATA",
+            "message": "fewer than 3 integers found in target",
+            "recoverable": True,
+        })
+
+    if not findings:
+        findings.append({
+            "id": "RSA-000",
+            "severity": "info",
+            "title": "No RSA weakness detected",
+            "description": f"Parsed {len(nums)} integer(s); no attack succeeded.",
+            "evidence": {"observed": f"integers={nums[:6]}"},
+            "recommendation": "Try supplying n, e and c explicitly.",
+            "remediation": {"supported": False, "kind": "none"},
+            "tags": ["ctf", "crypto", "rsa"],
+        })
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "warning" if errors else "ok",
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

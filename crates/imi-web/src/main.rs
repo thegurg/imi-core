@@ -4,9 +4,10 @@
 //! API for modules, profiles, scans, progress, reports, and doctor checks.
 
 use anyhow::Result;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::header;
-use axum::response::{Html, IntoResponse};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use clap::Parser;
@@ -32,6 +33,9 @@ struct Args {
     profiles_dir: PathBuf,
     #[arg(long, default_value = "reports")]
     reports_dir: PathBuf,
+    /// Require `Authorization: Bearer <token>` on every request.
+    #[arg(long)]
+    token: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -107,12 +111,30 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     let _ = std::fs::create_dir_all(&args.reports_dir);
 
+    // Reload previously saved reports so they survive restarts.
+    let mut saved = HashMap::new();
+    if let Ok(entries) = std::fs::read_dir(&args.reports_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().map(|e| e == "json").unwrap_or(false) {
+                if let (Some(stem), Ok(content)) = (
+                    path.file_stem().map(|s| s.to_string_lossy().to_string()),
+                    std::fs::read_to_string(&path),
+                ) {
+                    if let Ok(report) = serde_json::from_str::<ScanReport>(&content) {
+                        saved.insert(stem, report);
+                    }
+                }
+            }
+        }
+    }
+
     let state = AppState {
         modules_dir: Arc::new(RwLock::new(args.modules_dir.clone())),
         profiles_dir: Arc::new(RwLock::new(args.profiles_dir.clone())),
         reports_dir: Arc::new(RwLock::new(args.reports_dir.clone())),
         job: Arc::new(RwLock::new(None)),
-        reports: Arc::new(RwLock::new(HashMap::new())),
+        reports: Arc::new(RwLock::new(saved)),
     };
 
     let app = Router::new()
@@ -127,12 +149,38 @@ async fn main() -> Result<()> {
         .route("/api/reports", get(list_reports))
         .route("/api/reports/:id", get(get_report))
         .route("/api/doctor/:id", post(doctor_handler))
+        .layer(middleware::from_fn_with_state(args.token.clone(), auth))
         .with_state(state);
 
     println!("imi-web listening at http://{}", args.bind);
     let listener = tokio::net::TcpListener::bind(args.bind).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Optional bearer-token authentication for non-local deployments.
+async fn auth(State(token): State<Option<String>>, req: Request, next: Next) -> Response {
+    let Some(expected) = token else {
+        return next.run(req).await;
+    };
+    let authorized = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v == format!("Bearer {expected}"))
+        .unwrap_or(false);
+    if authorized {
+        next.run(req).await
+    } else {
+        (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(ApiError {
+                ok: false,
+                error: "bearer token required".to_string(),
+            }),
+        )
+            .into_response()
+    }
 }
 
 // --- Static assets ---

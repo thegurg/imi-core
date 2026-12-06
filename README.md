@@ -23,7 +23,11 @@ One kernel. Any language. Any tool. Safe execution.
 - **Reports** — normalized findings, text/JSON output, JSONL audit log
 - **Doctor and installer** — health checks, build hooks, install/remove/new
 - **Runner adapters** — native, container (Docker/Podman), and Nix adapters
-- **External tool bridges** — nvox, gethisengine, findarat wrapped as modules
+- **External tool bridges** — nvox, gethisengine, findarat, exiftool, binwalk
+- **Security hardening** — secret redaction, optional module SHA-256 verification,
+  web UI bearer token, explicit authorization gate for network discovery
+- **Module registry** — `plugin install <id>` resolves ids from `modules/index.toml`
+- **Compliance** — CIS control mapping via `report --compliance`
 - **Two interfaces** — Web UI (axum REST API) and TUI (ratatui)
 
 ---
@@ -84,10 +88,12 @@ imi-core/
 │   ├── audit/            # 5 defensive security audit modules
 │   ├── triage/           # python-audit, go-scan
 │   ├── web/              # web-recon (Rust)
-│   ├── forensic/         # nvox, gethisengine bridges
-│   ├── recon/            # findarat bridge
-│   ├── ctf/              # decoder-chain
+│   ├── forensic/         # nvox, gethisengine, exiftool, binwalk bridges
+│   ├── recon/            # findarat bridge (authorization-gated)
+│   ├── ctf/              # decoder-chain, rsa-check
 │   └── utility/          # seeds service check
+├── compliance/           # CIS control mapping
+├── modules/index.toml    # 16-module registry catalog
 ├── profiles/             # desktop, server, forensic baselines
 ├── docs/                 # architecture, contract, dev guide, threat model
 ├── tests/                # contract + fault-injection tests
@@ -146,8 +152,8 @@ final output for real-time feedback.
 | `imi-core scan --profile P [--target T] [--format text\|json]` | Run a profile scan |
 | `imi-core run MODULE --target T` | Run a single module directly |
 | `imi-core doctor MODULE` | Health-check a module |
-| `imi-core report report.json` | Re-render a saved JSON report |
-| `imi-core plugin install SOURCE` | Install from Git or local path |
+| `imi-core report report.json [--compliance]` | Re-render a report, optionally with CIS controls |
+| `imi-core plugin install SOURCE` | Install from Git URL, local path, or registry id (`--registry-dir`) |
 | `imi-core plugin remove MODULE` | Remove a module |
 | `imi-core plugin new CAT ID --lang LANG` | Generate a module skeleton |
 

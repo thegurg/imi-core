@@ -36,3 +36,23 @@ tool = "findarat"
 ports = "common"
 no_tcp = false
 timeout = 90
+# Explicit opt-in required for network discovery (see docs/THREAT_MODEL.md).
+authorize = false
+
+# exiftool: image metadata extraction
+[modules.exiftool-bridge]
+enabled = true
+required = false
+
+[modules.exiftool-bridge.config]
+tool = "exiftool"
+timeout = 30
+
+# binwalk: embedded signature scanning
+[modules.binwalk-bridge]
+enabled = true
+required = false
+
+[modules.binwalk-bridge.config]
+tool = "binwalk"
+timeout = 60

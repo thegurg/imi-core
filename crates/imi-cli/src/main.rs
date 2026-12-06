@@ -85,6 +85,9 @@ enum Commands {
         /// Output format
         #[arg(long, default_value = "text")]
         format: OutputFormat,
+        /// Annotate findings with CIS control references
+        #[arg(long, default_value_t = false)]
+        compliance: bool,
     },
 
     /// Plugin management
@@ -108,8 +111,11 @@ enum ModuleCommands {
 enum PluginCommands {
     /// Install a module from a Git URL or local path
     Install {
-        /// Source URL or path
+        /// Source URL, local path, or registry module id
         source: String,
+        /// Registry modules directory (default: --modules-dir)
+        #[arg(long)]
+        registry_dir: Option<PathBuf>,
     },
     /// Remove an installed module by id
     Remove {
@@ -166,6 +172,28 @@ fn resolve_profile(dir: &PathBuf, name: &str) -> PathBuf {
             dir.join(name)
         }
     }
+}
+
+fn load_cis_mapping() -> Result<std::collections::HashMap<String, Vec<String>>> {
+    let path = PathBuf::from("compliance/cis-baseline.toml");
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| anyhow::anyhow!("failed to read {}: {}", path.display(), e))?;
+    let parsed: toml::Value = toml::from_str(&content)?;
+    let mut result = std::collections::HashMap::new();
+    if let Some(controls) = parsed.get("controls").and_then(|v| v.as_table()) {
+        for (id, value) in controls {
+            let refs = value
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            result.insert(id.clone(), refs);
+        }
+    }
+    Ok(result)
 }
 
 fn run() -> Result<ExitCode> {
@@ -321,12 +349,27 @@ fn run() -> Result<ExitCode> {
             }
         }
 
-        Commands::Report { input, format } => {
+        Commands::Report {
+            input,
+            format,
+            compliance,
+        } => {
             let content = std::fs::read_to_string(input)?;
             let report: ScanReport = serde_json::from_str(&content)?;
             match format {
                 OutputFormat::Text => println!("{}", report.to_text()),
                 OutputFormat::Json => println!("{}", serde_json::to_string_pretty(&report)?),
+            }
+            if *compliance {
+                let mapping = load_cis_mapping()?;
+                println!("\n=== CIS control mapping ===");
+                for module in &report.modules {
+                    for finding in &module.findings {
+                        if let Some(controls) = mapping.get(&finding.id) {
+                            println!("  {} → {}", finding.id, controls.join("; "));
+                        }
+                    }
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -342,8 +385,16 @@ fn run() -> Result<ExitCode> {
         }
 
         Commands::Plugin { command } => match command {
-            PluginCommands::Install { source } => {
-                let dir = imi_installer::install(&modules, source)?;
+            PluginCommands::Install {
+                source,
+                registry_dir,
+            } => {
+                let dir = if imi_kernel::registry_index::is_registry_id(source) {
+                    let registry = registry_dir.clone().unwrap_or_else(|| modules.clone());
+                    imi_installer::install_from_registry(&registry, &modules, source)?
+                } else {
+                    imi_installer::install(&modules, source)?
+                };
                 println!("Installed module at {}", dir.display());
                 Ok(ExitCode::SUCCESS)
             }

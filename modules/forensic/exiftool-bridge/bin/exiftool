@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""exiftool bridge — wraps exiftool metadata extraction for imi-core.
+Gracefully reports 'skipped' when exiftool is not installed.
+"""
+
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "exiftool-bridge")
+    config = payload.get("config", {}) or {}
+    target = payload.get("target", {}) or {}
+    value = target.get("value") or ""
+
+    tool = config.get("tool", "exiftool")
+    timeout = int(config.get("timeout", 30))
+    parts = shlex.split(tool)
+    findings = []
+    errors = []
+
+    if not parts or not shutil.which(parts[0]):
+        errors.append({"code": "TOOL_NOT_FOUND", "message": f"{tool} not on PATH", "recoverable": True})
+        status = "skipped"
+    elif not value:
+        errors.append({"code": "NO_TARGET", "message": "no target supplied", "recoverable": True})
+        status = "skipped"
+    else:
+        try:
+            result = subprocess.run(parts + ["-j", value], capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            errors.append({"code": "TOOL_TIMEOUT", "message": "exiftool timed out", "recoverable": True})
+            result = None
+            status = "error"
+
+        if result is not None:
+            try:
+                data = json.loads(result.stdout)
+                records = data if isinstance(data, list) else [data]
+                for index, record in enumerate(records):
+                    interesting = {
+                        k: str(v)[:200]
+                        for k, v in record.items()
+                        if any(t in k.lower() for t in ("comment", "author", "software", "description", "flag", "xmp", "make", "model"))
+                    }
+                    if interesting:
+                        findings.append({
+                            "id": f"EXF-{index + 1:03d}",
+                            "severity": "low",
+                            "title": "Metadata of interest in image",
+                            "description": "Metadata fields may contain hidden or revealing content.",
+                            "evidence": {"path": value, "observed": json.dumps(interesting)[:500]},
+                            "recommendation": "Review metadata for hidden flags or identifiers.",
+                            "remediation": {"supported": False, "kind": "none"},
+                            "tags": ["forensic", "metadata", "exiftool"],
+                        })
+                status = "warning" if errors else "ok"
+            except json.JSONDecodeError:
+                errors.append({"code": "TOOL_OUTPUT_INVALID", "message": result.stdout[:300] or result.stderr[:300], "recoverable": True})
+                status = "error"
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": status,
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

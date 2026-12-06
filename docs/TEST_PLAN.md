@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (16 tests)
+## 3. Current suite (24 tests)
 
 `imi-module-api` (3):
 - contract version stability
@@ -37,6 +37,13 @@ reporting, and profile behavior.
 - real_audit_modules_are_discovered_and_valid
 - runner_registry_has_builtin_adapters
 - unknown_runner_falls_back_to_native
+- missing_container_engine_degrades_gracefully
+- nix_runner_without_flake_reports_missing_shell
+- golden_report_fixture_matches
+- contract_fuzzing_malformed_outputs (11 malformed contract payloads)
+
+`imi-kernel` unit tests (4): redaction (3 cases), SHA-256 hashing, contract
+version stability, streaming events, input round-trip.
 
 ## 4. Manual verification
 

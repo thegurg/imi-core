@@ -26,6 +26,7 @@ def main():
 
     tool = config.get("tool", "findarat")
     timeout = int(config.get("timeout", 90))
+    authorized = bool(config.get("authorize", False))
     interface = config.get("interface")
     subnet = target_value or config.get("subnet")
     ports = config.get("ports")
@@ -39,7 +40,14 @@ def main():
     findings = []
     errors = []
 
-    if not parts or not shutil.which(parts[0]):
+    if not authorized:
+        errors.append({
+            "code": "AUTH_REQUIRED",
+            "message": "network discovery requires explicit [modules.findarat.config] authorize = true",
+            "recoverable": True,
+        })
+        status = "skipped"
+    elif not parts or not shutil.which(parts[0]):
         errors.append({
             "code": "TOOL_NOT_FOUND",
             "message": f"external tool not available: {parts[0] if parts else tool}",

@@ -39,6 +39,10 @@ pub struct RunOptions {
     pub image: String,
     /// Nix flake/shell file for the nix adapter (default: flake.nix).
     pub nix_shell: String,
+    /// Optional memory limit in MiB for container runs.
+    pub memory_mb: Option<u64>,
+    /// Optional CPU quota for container runs.
+    pub cpus: Option<f32>,
 }
 
 impl Default for RunOptions {
@@ -49,6 +53,8 @@ impl Default for RunOptions {
             extra_args: Vec::new(),
             image: "rust:slim".to_string(),
             nix_shell: "flake.nix".to_string(),
+            memory_mb: None,
+            cpus: None,
         }
     }
 }
@@ -223,9 +229,17 @@ impl RunnerAdapter for ContainerRunner {
             format!("{}:/module:ro", module_dir.display()),
             "-w".to_string(),
             "/module".to_string(),
-            options.image.clone(),
-            container_entry,
         ];
+        if let Some(mb) = options.memory_mb {
+            args.push("--memory".to_string());
+            args.push(format!("{mb}m"));
+        }
+        if let Some(cpus) = options.cpus {
+            args.push("--cpus".to_string());
+            args.push(cpus.to_string());
+        }
+        args.push(options.image.clone());
+        args.push(container_entry);
         args.extend(options.extra_args.clone());
 
         execute_command(

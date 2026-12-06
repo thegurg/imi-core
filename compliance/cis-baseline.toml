@@ -1,0 +1,19 @@
+# CIS-style control mapping for imi-core audit findings.
+# Keys are finding id prefixes; values are control references.
+
+[controls]
+"SSH-001" = ["CIS 5.2.1 - Disable root login"]
+"SSH-002" = ["CIS 5.2.2 - Disable password authentication"]
+"SSH-003" = ["CIS 5.2.3 - Disable empty passwords"]
+"SSH-004" = ["CIS 5.2.4 - Disable X11 forwarding"]
+"FSP-001" = ["CIS 6.1.2 - /etc/passwd permissions"]
+"FSP-002" = ["CIS 6.1.3 - /etc/shadow permissions"]
+"FSP-003" = ["CIS 6.1.4 - /etc/ssh permissions"]
+"FSP-SUID" = ["CIS 6.1.10 - Review SUID/SGID binaries"]
+"UA-001" = ["CIS 5.4.1.1 - Maximum password age"]
+"UA-002" = ["CIS 5.4.1.2 - Minimum password length"]
+"UA-003" = ["CIS 5.4.2 - Remove unexpected UID 0 accounts"]
+"FW-001" = ["CIS 3.x - Restrict inbound services"]
+"FW-003" = ["CIS 3.x - Verify firewall status"]
+"SK-001" = ["CIS 6.1.8 - SSH private key permissions"]
+"SK-002" = ["CIS 6.1.9 - Encrypt SSH private keys"]

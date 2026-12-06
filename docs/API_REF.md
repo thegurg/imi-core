@@ -34,12 +34,15 @@ Helpers: `build_input(module_id, target, config)`, `build_output(...)`.
 | `validate_manifest(&Manifest)` | Returns `Vec<ValidationError>` |
 | `validate_output(&ModuleOutput, id)` | Validates final output |
 | `run_module(&Manifest, &ModuleDir, &ModuleInput, &RunOptions)` | Execute one module |
-| `RunOptions { timeout_ms, max_output_bytes, extra_args, image, nix_shell }` | Run configuration |
+| `RunOptions { timeout_ms, max_output_bytes, extra_args, image, nix_shell, memory_mb, cpus }` | Run configuration |
 | `RunnerAdapter` (trait) | Pluggable runner interface |
 | `NativeRunner` | Direct-exec adapter |
 | `ContainerRunner` | Docker/Podman adapter (mounts module dir at `/module`) |
 | `NixRunner` | `nix develop` adapter |
 | `RunnerRegistry` / `default_registry()` | Adapter registry with native/container/nix |
+| `redact_text`, `redact_findings` | Secret-redaction filters (T4) |
+| `verify_module`, `sha256_file` | Optional entrypoint SHA-256 verification (T6) |
+| `RegistryIndex`, `resolve_path`, `is_registry_id` | Module catalog / `plugin install <id>` |
 | `run_scan(ScanOptions)` | Full profile scan |
 | `run_scan_with_progress(opts, callback)` | Scan with `ScanEvent` callbacks |
 | `ScanEvent` | `scan_started`, `module_started`, `module_finished`, `scan_finished` |
@@ -100,7 +103,9 @@ Run with `imi-tui --modules-dir modules --profiles-dir profiles`.
 ## CLI reference
 
 See `imi-core --help` and the [README](../README.md). The CLI also includes
-`imi-core report <file.json> [--format text|json]` to re-render saved reports.
+`imi-core report <file.json> [--format text|json] [--compliance]` to re-render
+saved reports with optional CIS control annotations. `imi-core plugin install <id>
+--registry-dir <dir>` resolves registry ids from `modules/index.toml`.
 Exit codes:
 
 | Code | Meaning |

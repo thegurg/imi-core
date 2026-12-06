@@ -99,6 +99,26 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
 
         let extra_args = module_cfg.map(|c| c.args.clone()).unwrap_or_default();
 
+        // Verify declared entrypoint hash before execution (T6).
+        if let Err(e) = crate::integrity::verify_module(&m.module_dir, &m.manifest) {
+            let report = ModuleReport {
+                module_id: m.manifest.id.clone(),
+                module_version: m.manifest.version.clone(),
+                status: ModuleStatus::Error,
+                findings: Vec::new(),
+                errors: vec![imi_module_api::ModuleError {
+                    code: "INTEGRITY_MISMATCH".to_string(),
+                    message: e.to_string(),
+                    path: Some(m.manifest.entrypoint.clone()),
+                    recoverable: false,
+                }],
+                duration_ms: 0,
+            };
+            write_audit_log(opts.audit_log_path, &profile_name, &report);
+            reports.push(report);
+            continue;
+        }
+
         let input = ModuleInput {
             contract_version: CONTRACT_VERSION.to_string(),
             module_id: m.manifest.id.clone(),
@@ -145,14 +165,20 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
             &run_options,
         );
 
-        let (findings, mut errors, mut status) = match exec.output {
+        let (mut findings, mut errors, mut status) = match exec.output {
             Some(out) => (out.findings, out.errors, out.status),
             None => (Vec::new(), Vec::new(), ModuleStatus::Error),
         };
 
         // Surface stream events as informational errors in the report? No —
         // they are already delivered via on_event via the CLI layer if desired.
+        // Threat model T4: never let secrets reach reports or audit trails.
+        crate::redact::redact_findings(&mut findings);
+
         errors.extend(exec.errors);
+        for e in &mut errors {
+            e.message = crate::redact::redact_text(&e.message);
+        }
 
         let has_non_recoverable = errors.iter().any(|e| !e.recoverable);
         let has_recoverable = errors.iter().any(|e| e.recoverable);
