@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+dirs.workspace = true
 imi-module-api.workspace = true
 imi-kernel.workspace = true
 imi-doctor.workspace = true

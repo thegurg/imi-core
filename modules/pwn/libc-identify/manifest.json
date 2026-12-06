@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "libc-identify",
+  "version": "0.1.0",
+  "name": "Libc Identify",
+  "description": "Identifies libc version/build-id and reports bundled reference offsets",
+  "type": "ctf",
+  "entrypoint": "./bin/libc-identify",
+  "category": "pwn",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["pwn", "libc", "ctf", "rop"],
+  "runner": "native"
+}

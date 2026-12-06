@@ -7,6 +7,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- `sandbox enforce <id>` with optional `--install` (root + apparmor_parser)
+- Automatic seccomp application for container runs (`--apply-seccomp`)
+- `rop-gadget` and `libc-identify` exploit-development modules
 - Bubblewrap runner adapter (network/PID/IPC/UTS namespace isolation)
 - `sandbox profile <id>` / `sandbox seccomp <id>` generators from declared privileges
 - `--runner` override for `imi-core run`

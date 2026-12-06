@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (24 tests)
+## 3. Current suite (26 tests)
 
 `imi-module-api` (3):
 - contract version stability

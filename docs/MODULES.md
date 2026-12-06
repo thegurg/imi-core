@@ -20,7 +20,7 @@ generated from the manifests. Each entry records:
 | `forensic/` | External forensic tool bridges | nvox, gethisengine, exiftool-bridge, binwalk-bridge |
 | `recon/` | Network discovery bridge (authorization-gated) | findarat |
 | `ctf/` | CTF utilities | decoder-chain, rsa-check |
-| `pwn/` | Exploit-facing ELF triage | pwn-checksec |
+| `pwn/` | Exploit-facing ELF triage | pwn-checksec, rop-gadget, libc-identify |
 | `rev/` | Reverse-engineering triage | rev-triage |
 | `utility/` | Self-hosted / small tools, adapter demos | seeds, container-demo |
 

@@ -1,0 +1,32 @@
+{
+  "database": "imi-core bundled reference (illustrative offsets only)",
+  "entries": [
+    {
+      "version": "2.35",
+      "distro": "Ubuntu 22.04 (glibc 2.35-0ubuntu3)",
+      "offsets": {
+        "system": 0x50d70,
+        "/bin/sh": 0x1d8678,
+        "pop rdi; ret": 0x2a3e5
+      }
+    },
+    {
+      "version": "2.31",
+      "distro": "Ubuntu 20.04 (glibc 2.31-0ubuntu9)",
+      "offsets": {
+        "system": 0x4f550,
+        "/bin/sh": 0x1b45bd,
+        "pop rdi; ret": 0x26b72
+      }
+    },
+    {
+      "version": "2.36",
+      "distro": "Arch Linux (glibc 2.36)",
+      "offsets": {
+        "system": 0x4f110,
+        "/bin/sh": 0x1b45bd,
+        "pop rdi; ret": 0x2a3e5
+      }
+    }
+  ]
+}

@@ -58,10 +58,13 @@ Status legend: `[x]` done · `[ ]` planned · `[-]` deferred
 - [x] pwn: `checksec` (NX, PIE, RELRO, canary, dangerous imports)
 - [x] rev: `triage` (magic, entropy, strings, flag search)
 
-## M7 — Possible follow-ups
-- [ ] Load generated AppArmor profiles automatically (requires root/policy decision)
-- [ ] Apply generated seccomp profile in container adapter automatically
-- [ ] More exploit-development helpers (ROP gadget search, libc database)
+## M7 — Follow-ups ✅
+- [x] `sandbox enforce <id>` writes AppArmor profile (staging or `--install` with root)
+- [x] Container adapter auto-generates and applies seccomp via `--apply-seccomp`
+- [x] Exploit helpers: `rop-gadget` search, `libc-identify` with bundled database
+
+Verified seccomp-in-container on both local Docker and the test laptop (podman-docker).
+AppArmor system-wide loading requires root + `apparmor_parser` (not available on the test host).
 
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)

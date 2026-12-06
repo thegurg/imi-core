@@ -122,6 +122,26 @@ description = "Pure-Python ELF hardening triage: NX, PIE, RELRO, canary, dangero
 tags = ["pwn", "elf", "ctf", "exploit"]
 
 [[modules]]
+id = "libc-identify"
+category = "pwn"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "pwn/libc-identify"
+description = "Identifies libc version/build-id and reports bundled reference offsets"
+tags = ["pwn", "libc", "ctf", "rop"]
+
+[[modules]]
+id = "rop-gadget"
+category = "pwn"
+type = "ctf"
+version = "0.1.0"
+language = "python"
+path = "pwn/rop-gadget"
+description = "Finds common x86-64 ROP gadgets in executable ELF segments"
+tags = ["pwn", "rop", "exploit", "ctf"]
+
+[[modules]]
 id = "findarat"
 category = "recon"
 type = "recon"

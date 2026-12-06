@@ -77,6 +77,14 @@ AppArmor or Docker seccomp profiles from the declared privileges:
 ```bash
 imi-core sandbox profile ssh-audit --modules-dir modules
 imi-core sandbox seccomp ssh-audit --modules-dir modules
+
+# Stage a profile locally, or install system-wide (needs root + apparmor_parser)
+imi-core sandbox enforce ssh-audit --modules-dir modules
+sudo imi-core sandbox enforce ssh-audit --install --modules-dir modules
+
+# Automatically generate/apply seccomp when running in a container
+imi-core run container-demo --target test --runner container \
+  --image alpine:3.20 --apply-seccomp --modules-dir modules
 ```
 
 Web UI authentication (for non-local binding):

@@ -107,7 +107,9 @@ See `imi-core --help` and the [README](../README.md). The CLI also includes
 `imi-core run <id> --target T [--image IMG] [--memory MB] [--cpus N] [--runner NAME]`
 to run a module with adapter overrides (`native`, `container`, `nix`, `bubblewrap`).
 `imi-core sandbox profile <id>` and `imi-core sandbox seccomp <id>` print
-generated AppArmor / Docker seccomp profiles from the module's declared privileges. `imi-core report <file.json> [--format text|json] [--compliance]` to re-render
+generated AppArmor / Docker seccomp profiles from the module's declared privileges.
+`imi-core sandbox enforce <id> [--install]` stages or installs an AppArmor profile.
+`imi-core report <file.json> [--format text|json] [--compliance]` to re-render
 saved reports with optional CIS control annotations. `imi-core plugin install <id>
 --registry-dir <dir>` resolves registry ids from `modules/index.toml`.
 Exit codes:

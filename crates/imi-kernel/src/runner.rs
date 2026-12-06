@@ -43,6 +43,8 @@ pub struct RunOptions {
     pub memory_mb: Option<u64>,
     /// Optional CPU quota for container runs.
     pub cpus: Option<f32>,
+    /// Generate and apply a seccomp profile from the module's privileges.
+    pub apply_seccomp: bool,
 }
 
 impl Default for RunOptions {
@@ -55,6 +57,7 @@ impl Default for RunOptions {
             nix_shell: "flake.nix".to_string(),
             memory_mb: None,
             cpus: None,
+            apply_seccomp: false,
         }
     }
 }
@@ -243,18 +246,50 @@ impl RunnerAdapter for ContainerRunner {
             args.push("--cpus".to_string());
             args.push(cpus.to_string());
         }
+        // Optionally generate and apply a seccomp profile from privileges.
+        let seccomp_file = if options.apply_seccomp {
+            let path = std::env::temp_dir().join(format!(
+                "imi-seccomp-{}-{}.json",
+                manifest.id,
+                std::process::id()
+            ));
+            let profile = crate::sandbox::seccomp_profile(manifest);
+            match std::fs::write(&path, profile) {
+                Ok(()) => {
+                    args.push("--security-opt".to_string());
+                    args.push(format!("seccomp={}", path.display()));
+                    Some(path)
+                }
+                Err(e) => {
+                    let mut exec = error_execution(
+                        "SECCOMP_WRITE_FAILED",
+                        &format!("failed to write seccomp profile: {e}"),
+                        None,
+                    );
+                    exec.errors[0].recoverable = true;
+                    return exec;
+                }
+            }
+        } else {
+            None
+        };
+
         args.push(options.image.clone());
         args.push(container_entry);
         args.extend(options.extra_args.clone());
 
-        execute_command(
+        let exec = execute_command(
             self.engine.clone(),
             args,
             &module_dir,
             input,
             options,
             &manifest.id,
-        )
+        );
+        if let Some(path) = seccomp_file {
+            let _ = std::fs::remove_file(path);
+        }
+        exec
     }
 }
 

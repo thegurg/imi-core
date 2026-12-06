@@ -82,6 +82,9 @@ enum Commands {
         /// Runner adapter override (native, container, nix, bubblewrap)
         #[arg(long)]
         runner: Option<String>,
+        /// Generate and apply a seccomp profile for container runs
+        #[arg(long, default_value_t = false)]
+        apply_seccomp: bool,
     },
 
     /// Check module health
@@ -136,6 +139,14 @@ enum SandboxCommands {
     Seccomp {
         /// Module id
         module: String,
+    },
+    /// Write a generated AppArmor profile (optionally install system-wide)
+    Enforce {
+        /// Module id
+        module: String,
+        /// Write to /etc/apparmor.d and load with apparmor_parser (needs root)
+        #[arg(long, default_value_t = false)]
+        install: bool,
     },
 }
 
@@ -323,6 +334,7 @@ fn run() -> Result<ExitCode> {
             memory,
             cpus,
             runner,
+            apply_seccomp,
         } => {
             // Build a temporary inline profile selecting just this module.
             let found = discover_modules(&modules)?;
@@ -355,6 +367,7 @@ fn run() -> Result<ExitCode> {
             }
             options.memory_mb = *memory;
             options.cpus = *cpus;
+            options.apply_seccomp = *apply_seccomp;
             let registry = imi_kernel::runner::default_registry();
             let runner_name = runner.clone().unwrap_or_else(|| m.manifest.runner.clone());
             let exec = registry.execute(&runner_name, &m.manifest, &m.module_dir, &input, &options);
@@ -426,9 +439,10 @@ fn run() -> Result<ExitCode> {
                 .iter()
                 .find(|m| {
                     m.manifest.id
-                        == match command {
+                        == match &command {
                             SandboxCommands::Profile { module }
-                            | SandboxCommands::Seccomp { module } => module.as_str(),
+                            | SandboxCommands::Seccomp { module }
+                            | SandboxCommands::Enforce { module, .. } => module.as_str(),
                         }
                 })
                 .ok_or_else(|| anyhow::anyhow!("module not found"))?;
@@ -441,6 +455,47 @@ fn run() -> Result<ExitCode> {
                 }
                 SandboxCommands::Seccomp { .. } => {
                     println!("{}", imi_kernel::sandbox::seccomp_profile(&module.manifest));
+                }
+                SandboxCommands::Enforce { install, .. } => {
+                    let profile = imi_kernel::sandbox::apparmor_profile(&module.manifest);
+                    let filename = format!("imi-{}", module.manifest.id);
+                    let target = if *install {
+                        PathBuf::from("/etc/apparmor.d").join(&filename)
+                    } else {
+                        let dir = dirs::home_dir()
+                            .unwrap_or_default()
+                            .join(".imi")
+                            .join("apparmor");
+                        let _ = std::fs::create_dir_all(&dir);
+                        dir.join(&filename)
+                    };
+                    std::fs::write(&target, &profile).map_err(|e| {
+                        anyhow::anyhow!(
+                            "failed to write {}{}: {}",
+                            target.display(),
+                            if *install { " (root required?)" } else { "" },
+                            e
+                        )
+                    })?;
+                    println!("Wrote AppArmor profile to {}", target.display());
+                    if *install {
+                        let result = std::process::Command::new("apparmor_parser")
+                            .arg("-r")
+                            .arg(&target)
+                            .output();
+                        match result {
+                            Ok(out) if out.status.success() => {
+                                println!("Profile loaded successfully")
+                            }
+                            Ok(out) => anyhow::bail!(
+                                "apparmor_parser failed: {}",
+                                String::from_utf8_lossy(&out.stderr)
+                            ),
+                            Err(e) => anyhow::bail!("apparmor_parser unavailable: {e}"),
+                        }
+                    } else {
+                        println!("Review it, then: sudo cp {} /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/{}", target.display(), filename);
+                    }
                 }
             }
             Ok(ExitCode::SUCCESS)

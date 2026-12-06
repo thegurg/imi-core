@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "rop-gadget",
+  "version": "0.1.0",
+  "name": "ROP Gadget Search",
+  "description": "Finds common x86-64 ROP gadgets in executable ELF segments",
+  "type": "ctf",
+  "entrypoint": "./bin/rop-gadget",
+  "category": "pwn",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["pwn", "rop", "exploit", "ctf"],
+  "runner": "native"
+}
