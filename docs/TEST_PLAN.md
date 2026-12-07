@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (26 tests)
+## 3. Current suite (31 tests)
 
 `imi-module-api` (3):
 - contract version stability
@@ -41,9 +41,14 @@ reporting, and profile behavior.
 - nix_runner_without_flake_reports_missing_shell
 - golden_report_fixture_matches
 - contract_fuzzing_malformed_outputs (11 malformed contract payloads)
+- templated_target_runs_module_per_expansion
 
-`imi-kernel` unit tests (4): redaction (3 cases), SHA-256 hashing, contract
-version stability, streaming events, input round-trip.
+`imi-kernel` unit tests (10): redaction, SHA-256 hashing, contract version
+stability, streaming events, input round-trip, and templating (int/list/env,
+Cartesian product, plain strings).
+
+Manual M8 checks: web Store install/remove, `workflow list|run`, templated
+scan target producing one finding per expansion.
 
 ## 4. Manual verification
 

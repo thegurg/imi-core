@@ -41,6 +41,8 @@ Helpers: `build_input(module_id, target, config)`, `build_output(...)`.
 | `NixRunner` | `nix develop` adapter |
 | `RunnerRegistry` / `default_registry()` | Adapter registry with native/container/nix |
 | `redact_text`, `redact_findings` | Secret-redaction filters (T4) |
+| `templating::expand` | Fuzztag-lite target expansion |
+| `imi_workflow::Workflow`, `run_workflow` | Sequential module orchestration |
 | `sandbox::apparmor_profile`, `sandbox::seccomp_profile` | Generate sandbox profiles from manifest privileges |
 | `verify_module`, `sha256_file` | Optional entrypoint SHA-256 verification (T6) |
 | `RegistryIndex`, `resolve_path`, `is_registry_id` | Module catalog / `plugin install <id>` |
@@ -106,6 +108,7 @@ Run with `imi-tui --modules-dir modules --profiles-dir profiles`.
 See `imi-core --help` and the [README](../README.md). The CLI also includes
 `imi-core run <id> --target T [--image IMG] [--memory MB] [--cpus N] [--runner NAME]`
 to run a module with adapter overrides (`native`, `container`, `nix`, `bubblewrap`).
+`imi-core workflow list|run` orchestrates sequential module chains.
 `imi-core sandbox profile <id>` and `imi-core sandbox seccomp <id>` print
 generated AppArmor / Docker seccomp profiles from the module's declared privileges.
 `imi-core sandbox enforce <id> [--install]` stages or installs an AppArmor profile.

@@ -17,6 +17,7 @@ imi-module-api.workspace = true
 imi-kernel.workspace = true
 imi-doctor.workspace = true
 imi-installer.workspace = true
+imi-workflow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

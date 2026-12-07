@@ -53,7 +53,17 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
 
     let mut reports = Vec::new();
     let registry = crate::runner::default_registry();
-    let target_value = opts.target.or(profile.target.as_deref());
+    // Fuzztag-lite: expand target templates (e.g. {{int(1-10)}}) into concrete
+    // values. Each module is executed once per expanded target and its
+    // findings are merged into one ModuleReport.
+    let targets: Vec<Option<String>> = match opts.target.or(profile.target.as_deref()) {
+        Some(t) => crate::templating::expand(t)
+            .with_context(|| format!("failed to expand target template '{t}'"))?
+            .into_iter()
+            .map(Some)
+            .collect(),
+        None => vec![None],
+    };
     let flag_regex = opts.flag_regex.or(profile.flag_regex.as_deref());
 
     for (index, m) in modules.into_iter().enumerate() {
@@ -119,63 +129,79 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
             continue;
         }
 
-        let input = ModuleInput {
-            contract_version: CONTRACT_VERSION.to_string(),
-            module_id: m.manifest.id.clone(),
-            mode: Mode::Check,
-            target: Target {
-                os: profile
-                    .target_os
-                    .clone()
-                    .unwrap_or_else(|| "linux".to_string()),
-                distro: profile.target_distro.clone(),
-                version: profile.target_version.clone(),
-                role: if profile.target_role.is_empty() {
-                    None
-                } else {
-                    Some(profile.target_role.clone())
-                },
-                profile: if profile.profile.is_empty() {
-                    None
-                } else {
-                    Some(profile.profile.clone())
-                },
-                value: target_value.map(|s| s.to_string()),
-                flag_regex: flag_regex.map(|s| s.to_string()),
-            },
-            config,
-            limits: Limits {
-                timeout_ms: m.manifest.timeout_ms,
-                max_output_bytes: 1_048_576,
-            },
-        };
-
         let run_options = crate::runner::RunOptions {
             timeout_ms: m.manifest.timeout_ms,
             max_output_bytes: 1_048_576,
-            extra_args,
+            extra_args: extra_args.clone(),
             ..Default::default()
         };
 
-        let exec = registry.execute(
-            &m.manifest.runner,
-            &m.manifest,
-            &m.module_dir,
-            &input,
-            &run_options,
-        );
+        let mut findings = Vec::new();
+        let mut errors = Vec::new();
+        let mut status = ModuleStatus::Ok;
+        let mut duration_ms = 0u128;
 
-        let (mut findings, mut errors, mut status) = match exec.output {
-            Some(out) => (out.findings, out.errors, out.status),
-            None => (Vec::new(), Vec::new(), ModuleStatus::Error),
-        };
+        for target_value in &targets {
+            let input = ModuleInput {
+                contract_version: CONTRACT_VERSION.to_string(),
+                module_id: m.manifest.id.clone(),
+                mode: Mode::Check,
+                target: Target {
+                    os: profile
+                        .target_os
+                        .clone()
+                        .unwrap_or_else(|| "linux".to_string()),
+                    distro: profile.target_distro.clone(),
+                    version: profile.target_version.clone(),
+                    role: if profile.target_role.is_empty() {
+                        None
+                    } else {
+                        Some(profile.target_role.clone())
+                    },
+                    profile: if profile.profile.is_empty() {
+                        None
+                    } else {
+                        Some(profile.profile.clone())
+                    },
+                    value: target_value.clone(),
+                    flag_regex: flag_regex.map(|s| s.to_string()),
+                },
+                config: config.clone(),
+                limits: Limits {
+                    timeout_ms: m.manifest.timeout_ms,
+                    max_output_bytes: 1_048_576,
+                },
+            };
+
+            let exec = registry.execute(
+                &m.manifest.runner,
+                &m.manifest,
+                &m.module_dir,
+                &input,
+                &run_options,
+            );
+
+            duration_ms += exec.duration_ms;
+            match exec.output {
+                Some(out) => {
+                    if out.status == ModuleStatus::Error {
+                        status = ModuleStatus::Error;
+                    } else if out.status == ModuleStatus::Warning && status == ModuleStatus::Ok {
+                        status = ModuleStatus::Warning;
+                    }
+                    findings.extend(out.findings);
+                    errors.extend(out.errors);
+                }
+                None => status = ModuleStatus::Error,
+            }
+            errors.extend(exec.errors);
+        }
 
         // Surface stream events as informational errors in the report? No —
         // they are already delivered via on_event via the CLI layer if desired.
         // Threat model T4: never let secrets reach reports or audit trails.
         crate::redact::redact_findings(&mut findings);
 
-        errors.extend(exec.errors);
         for e in &mut errors {
             e.message = crate::redact::redact_text(&e.message);
         }
@@ -201,7 +227,7 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
             status,
             findings,
             errors,
-            duration_ms: exec.duration_ms,
+            duration_ms,
         };
         write_audit_log(opts.audit_log_path, &profile_name, &report);
         on_event(ScanEvent::ModuleFinished {
@@ -218,7 +244,7 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
     let report = ScanReport::from_modules(
         profile_name,
         profile.target_role,
-        target_value.map(|s| s.to_string()),
+        targets.first().cloned().flatten(),
         reports,
         scan_id,
         started_at_ms,

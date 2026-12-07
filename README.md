@@ -28,7 +28,9 @@ One kernel. Any language. Any tool. Safe execution.
   web UI bearer token, explicit authorization gate for network discovery
 - **Module registry** — `plugin install <id>` resolves ids from `modules/index.toml`
 - **Compliance** — CIS control mapping via `report --compliance`
-- **Two interfaces** — Web UI (axum REST API) and TUI (ratatui)
+- **Two interfaces** — Web UI (axum REST API + Store tab) and TUI (ratatui)
+- **Workflows** — sequential module chains with shared findings
+- **Fuzztag-lite** — `{{int(1-10)}}`, `{{file(...)}}`, `{{env:VAR}}` target templates
 
 ---
 
@@ -83,7 +85,8 @@ imi-core/
 │   ├── imi-doctor/       # module health checks
 │   ├── imi-installer/    # install / remove / new module
 │   ├── imi-web/          # web UI + REST API
-│   └── imi-tui/          # terminal UI (ratatui)
+│   ├── imi-tui/          # terminal UI (ratatui)
+│   └── imi-workflow/     # sequential module orchestration
 ├── modules/
 │   ├── audit/            # 5 defensive security audit modules
 │   ├── triage/           # python-audit, go-scan
@@ -92,6 +95,7 @@ imi-core/
 │   ├── recon/            # findarat bridge (authorization-gated)
 │   ├── ctf/              # decoder-chain, rsa-check
 │   └── utility/          # seeds service check
+├── workflows/            # triage-pipeline.toml, audit-pipeline.toml
 ├── compliance/           # CIS control mapping
 ├── modules/index.toml    # 16-module registry catalog
 ├── profiles/             # desktop, server, forensic baselines
@@ -152,6 +156,7 @@ final output for real-time feedback.
 | `imi-core scan --profile P [--target T] [--format text\|json]` | Run a profile scan |
 | `imi-core run MODULE --target T` | Run a single module directly |
 | `imi-core doctor MODULE` | Health-check a module |
+| `imi-core workflow list` / `run <name>` | List / run sequential module workflows |
 | `imi-core report report.json [--compliance]` | Re-render a report, optionally with CIS controls |
 | `imi-core plugin install SOURCE` | Install from Git URL, local path, or registry id (`--registry-dir`) |
 | `imi-core plugin remove MODULE` | Remove a module |

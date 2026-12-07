@@ -13,6 +13,7 @@ pub mod registry_index;
 pub mod report;
 pub mod runner;
 pub mod sandbox;
+pub mod templating;
 pub mod validate;
 
 pub use audit::{run_scan, run_scan_with_progress, ScanOptions};

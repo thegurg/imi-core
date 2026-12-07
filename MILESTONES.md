@@ -77,6 +77,15 @@ host's kernel not mounting the AppArmor securityfs (documented environment limit
 - [x] TUI smoke, registry, compliance mapping, docs presence verified
 - [x] Fixed clippy warnings, container-demo baseline timeout, and AppArmor profile syntax (`deny network,`)
 
+## M8 — Borrowed ecosystem ideas ✅
+- [x] Web UI **Store** tab: browse registry, install/remove modules by id
+- [x] Workflow orchestration: sequential module chains with shared findings
+  (`imi-core workflow list|run`, 2 shipped workflows)
+- [x] Fuzztag-lite templating: `{{int(a-b)}}`, `{{list(...)}}`, `{{file(...)}}`,
+  `{{env:VAR}}` expanded in scan targets (one module run per expansion)
+
+Ideas from Yakit/Yaklang (AGPL) reimplemented from scratch under MIT; no code copied.
+
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)
 - [-] EDR/SIEM replacement

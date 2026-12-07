@@ -94,6 +94,29 @@ imi-web --bind 0.0.0.0:8080 --token my-secret-token
 # clients: Authorization: Bearer my-secret-token
 ```
 
+### Target templates (Fuzztag-lite)
+
+`--target` accepts templates that expand into multiple concrete targets. The
+kernel runs each module once per expansion and merges findings:
+
+```bash
+imi-core scan --profile profiles/desktop-baseline.toml \
+  --target '{{int(1-10)}}' --modules-dir modules
+```
+
+Supported tags: `{{int(a-b)}}`, `{{list(a,b,c)}}`, `{{file(path)}}`, `{{env:VAR}}`.
+Multiple tags produce the Cartesian product (limited to 1000 values).
+
+### Workflows
+
+`workflows/*.toml` define sequential module chains. Later steps receive a
+`previous_findings` array in their config:
+
+```bash
+imi-core workflow list --dir workflows
+imi-core workflow run triage-pipeline --target /etc/passwd --dir workflows
+```
+
 ### Runner selection
 
 Set `runner` in a module manifest to choose an adapter: `native` (default),

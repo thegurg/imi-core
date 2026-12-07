@@ -33,6 +33,9 @@ struct Args {
     profiles_dir: PathBuf,
     #[arg(long, default_value = "reports")]
     reports_dir: PathBuf,
+    /// Registry modules directory (default: --modules-dir)
+    #[arg(long)]
+    registry_dir: Option<PathBuf>,
     /// Require `Authorization: Bearer <token>` on every request.
     #[arg(long)]
     token: Option<String>,
@@ -43,6 +46,7 @@ struct AppState {
     modules_dir: Arc<RwLock<PathBuf>>,
     profiles_dir: Arc<RwLock<PathBuf>>,
     reports_dir: Arc<RwLock<PathBuf>>,
+    registry_dir: Arc<RwLock<PathBuf>>,
     job: Arc<RwLock<Option<Job>>>,
     reports: Arc<RwLock<HashMap<String, ScanReport>>>,
 }
@@ -97,6 +101,22 @@ struct ProfileInfo {
     modules: usize,
 }
 
+#[derive(Serialize)]
+struct StoreEntry {
+    id: String,
+    category: String,
+    module_type: String,
+    version: String,
+    language: String,
+    description: String,
+    installed: bool,
+}
+
+#[derive(Deserialize)]
+struct StoreAction {
+    id: String,
+}
+
 #[derive(Deserialize)]
 struct ScanRequest {
     profile: String,
@@ -133,6 +153,11 @@ async fn main() -> Result<()> {
         modules_dir: Arc::new(RwLock::new(args.modules_dir.clone())),
         profiles_dir: Arc::new(RwLock::new(args.profiles_dir.clone())),
         reports_dir: Arc::new(RwLock::new(args.reports_dir.clone())),
+        registry_dir: Arc::new(RwLock::new(
+            args.registry_dir
+                .clone()
+                .unwrap_or_else(|| args.modules_dir.clone()),
+        )),
         job: Arc::new(RwLock::new(None)),
         reports: Arc::new(RwLock::new(saved)),
     };
@@ -149,6 +174,9 @@ async fn main() -> Result<()> {
         .route("/api/reports", get(list_reports))
         .route("/api/reports/:id", get(get_report))
         .route("/api/doctor/:id", post(doctor_handler))
+        .route("/api/store", get(store_handler))
+        .route("/api/store/install", post(store_install))
+        .route("/api/store/remove", post(store_remove))
         .layer(middleware::from_fn_with_state(args.token.clone(), auth))
         .with_state(state);
 
@@ -207,6 +235,84 @@ async fn style_css() -> impl IntoResponse {
 }
 
 // --- API ---
+
+async fn store_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<StoreEntry>>> {
+    let registry_dir = state.registry_dir.read().unwrap().clone();
+    let modules_dir = state.modules_dir.read().unwrap().clone();
+    let index = imi_kernel::registry_index::RegistryIndex::from_modules_dir(&registry_dir)
+        .unwrap_or(imi_kernel::registry_index::RegistryIndex { modules: vec![] });
+    let installed: Vec<String> = discover_modules(&modules_dir)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| m.manifest.id)
+        .collect();
+
+    let data = index
+        .modules
+        .into_iter()
+        .map(|e| StoreEntry {
+            installed: installed.contains(&e.id),
+            id: e.id,
+            category: e.category,
+            module_type: e.module_type,
+            version: e.version,
+            language: e.language,
+            description: e.description,
+        })
+        .collect();
+    Json(ApiResponse { ok: true, data })
+}
+
+async fn store_install(
+    State(state): State<AppState>,
+    Json(req): Json<StoreAction>,
+) -> impl IntoResponse {
+    let registry_dir = state.registry_dir.read().unwrap().clone();
+    let modules_dir = state.modules_dir.read().unwrap().clone();
+    match imi_installer::install_from_registry(&registry_dir, &modules_dir, &req.id) {
+        Ok(_) => (
+            axum::http::StatusCode::OK,
+            Json(ApiResponse {
+                ok: true,
+                data: format!("installed {}", req.id),
+            }),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                ok: false,
+                error: e.to_string(),
+            }),
+        )
+            .into_response(),
+    }
+}
+
+async fn store_remove(
+    State(state): State<AppState>,
+    Json(req): Json<StoreAction>,
+) -> impl IntoResponse {
+    let modules_dir = state.modules_dir.read().unwrap().clone();
+    match imi_installer::remove(&modules_dir, &req.id) {
+        Ok(_) => (
+            axum::http::StatusCode::OK,
+            Json(ApiResponse {
+                ok: true,
+                data: format!("removed {}", req.id),
+            }),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                ok: false,
+                error: e.to_string(),
+            }),
+        )
+            .into_response(),
+    }
+}
 
 async fn health() -> Json<ApiResponse<&'static str>> {
     Json(ApiResponse {

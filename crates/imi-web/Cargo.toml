@@ -10,6 +10,7 @@ anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
 imi-doctor.workspace = true
+imi-installer.workspace = true
 imi-kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true

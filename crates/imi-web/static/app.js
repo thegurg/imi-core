@@ -112,6 +112,45 @@ async function runDoctor(id) {
 
 $('refresh-modules').addEventListener('click', loadModules);
 
+// --- Store ---
+
+async function loadStore() {
+  try {
+    const res = await API.get('/api/store');
+    const rows = res.data.map((m) => `
+      <tr>
+        <td><code>${escapeHtml(m.id)}</code></td>
+        <td>${escapeHtml(m.category)}</td>
+        <td>${escapeHtml(m.module_type)}</td>
+        <td>v${escapeHtml(m.version)}</td>
+        <td>${escapeHtml(m.language)}</td>
+        <td>${escapeHtml(m.description)}</td>
+        <td><button class="btn small" data-store-action="${m.installed ? 'remove' : 'install'}" data-store-id="${escapeHtml(m.id)}">${m.installed ? 'Remove' : 'Install'}</button></td>
+      </tr>`).join('');
+    $('store-body').innerHTML = rows || '<tr><td colspan="7">Registry is empty</td></tr>';
+    document.querySelectorAll('[data-store-action]').forEach((btn) => {
+      btn.addEventListener('click', () => storeAction(btn.dataset.storeAction, btn.dataset.storeId));
+    });
+  } catch (e) {
+    $('store-body').innerHTML = `<tr><td colspan="7">Error: ${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+async function storeAction(action, id) {
+  $('store-output').textContent = `${action} ${id}…`;
+  try {
+    const res = await API.post(`/api/store/${action}`, { id });
+    $('store-output').textContent = JSON.stringify(res, null, 2);
+    await loadStore();
+    loadStats();
+    loadModules();
+  } catch (e) {
+    $('store-output').textContent = `Error: ${e.message}`;
+  }
+}
+
+$('refresh-store').addEventListener('click', loadStore);
+
 // --- Scan ---
 
 async function loadProfiles() {
@@ -222,6 +261,7 @@ $('refresh-reports').addEventListener('click', loadReports);
 loadHealth();
 loadStats();
 loadModules();
+loadStore();
 loadProfiles();
 loadReports();
 setInterval(loadHealth, 10000);

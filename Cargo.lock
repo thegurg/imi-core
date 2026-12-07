@@ -777,6 +777,7 @@ dependencies = [
  "imi-installer",
  "imi-kernel",
  "imi-module-api",
+ "imi-workflow",
  "serde",
  "serde_json",
  "toml",
@@ -850,10 +851,23 @@ dependencies = [
  "axum",
  "clap",
  "imi-doctor",
+ "imi-installer",
  "imi-kernel",
  "serde",
  "serde_json",
  "tokio",
+ "toml",
+]
+
+[[package]]
+name = "imi-workflow"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "imi-kernel",
+ "imi-module-api",
+ "serde",
+ "serde_json",
  "toml",
 ]
 

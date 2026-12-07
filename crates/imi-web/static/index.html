@@ -16,6 +16,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="dashboard">Dashboard</button>
     <button class="tab" data-tab="modules">Modules</button>
+    <button class="tab" data-tab="store">Store</button>
     <button class="tab" data-tab="scan">Scan</button>
     <button class="tab" data-tab="reports">Reports</button>
   </nav>
@@ -58,6 +59,20 @@
         <h3>Doctor output</h3>
         <pre id="doctor-output" class="output">Run a doctor check from the modules table.</pre>
       </div>
+    </section>
+
+    <!-- Store -->
+    <section id="store" class="panel">
+      <div class="panel-head">
+        <h2>Module store</h2>
+        <button id="refresh-store" class="btn">Refresh</button>
+      </div>
+      <p class="muted">Install modules by id from the registry catalog. Uninstalled modules are shown with an Install button.</p>
+      <table class="table">
+        <thead><tr><th>ID</th><th>Category</th><th>Type</th><th>Version</th><th>Language</th><th>Description</th><th></th></tr></thead>
+        <tbody id="store-body"><tr><td colspan="7">loading…</td></tr></tbody>
+      </table>
+      <pre id="store-output" class="output">No store action yet.</pre>
     </section>
 
     <!-- Scan -->

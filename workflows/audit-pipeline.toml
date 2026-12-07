@@ -1,0 +1,25 @@
+# Defensive audit pipeline — SSH → filesystem → auth → firewall
+name = "audit-pipeline"
+description = "Sequential Linux security audit with shared findings"
+
+[[steps]]
+module = "ssh-audit"
+
+[steps.config]
+sshd_config_path = "/etc/ssh/sshd_config"
+
+[[steps]]
+module = "fs-permissions"
+
+[steps.config]
+paths = ["/etc/passwd", "/etc/shadow", "/etc/ssh"]
+
+[[steps]]
+module = "user-auth"
+
+[[steps]]
+module = "firewall-audit"
+
+[steps.config]
+required = true
+allowed_inbound_ports = []

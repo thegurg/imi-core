@@ -530,6 +530,42 @@ fn nix_runner_without_flake_reports_missing_shell() {
 }
 
 #[test]
+fn templated_target_runs_module_per_expansion() {
+    let root = tmp_dir("template");
+    let modules_dir = root.join("modules");
+    let mdir = modules_dir.join("echo");
+    write_manifest(&mdir, "echo", "./bin/echo.sh", 5000);
+    // Shell module: extract target.value from the input JSON and emit a finding.
+    write_script(
+        &mdir,
+        "echo.sh",
+        r#"#!/usr/bin/env bash
+payload=$(cat)
+value=$(printf '%s' "$payload" | sed -n 's/.*"value":"\([^"]*\)".*/\1/p')
+printf '{"contract_version":"1.0","module_id":"echo","module_version":"0.1.0","status":"ok","findings":[{"id":"ECHO-001","severity":"info","title":"%s","evidence":{"observed":"%s"}}],"errors":[]}' "$value" "$value"
+"#,
+    );
+    let profile_path = write_profile(&root);
+
+    let report = run_scan(ScanOptions {
+        profile_path: &profile_path,
+        modules_dir: &modules_dir,
+        target: Some("{{int(1-3)}}"),
+        flag_regex: None,
+        audit_log_path: None,
+    })
+    .unwrap();
+
+    assert_eq!(report.summary.findings_total, 3);
+    let observed: Vec<&str> = report.modules[0]
+        .findings
+        .iter()
+        .map(|f| f.evidence.as_ref().unwrap().observed.as_deref().unwrap())
+        .collect();
+    assert_eq!(observed, vec!["1", "2", "3"]);
+}
+
+#[test]
 fn real_audit_modules_are_discovered_and_valid() {
     // Use the repository's modules directory if running from repo root.
     let repo_modules = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../modules");

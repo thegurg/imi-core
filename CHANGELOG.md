@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Web UI Store tab: browser-based install/remove from the module registry
+- `imi-core workflow list|run` with sequential module chains and shared findings
+- Fuzztag-lite templates in scan targets (`{{int}}`, `{{list}}`, `{{file}}`, `{{env}}`)
+- Two shipped workflows: `triage-pipeline`, `audit-pipeline`
+
 ### Fixed
 - Audit: clippy warnings resolved across all crates
 - Audit: `container-demo` disabled in baseline profiles (was timing out pulling an image)

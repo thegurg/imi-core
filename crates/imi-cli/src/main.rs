@@ -105,6 +105,12 @@ enum Commands {
         compliance: bool,
     },
 
+    /// Workflow orchestration
+    Workflow {
+        #[command(subcommand)]
+        command: WorkflowCommands,
+    },
+
     /// Generate sandbox profiles for a module
     Sandbox {
         #[command(subcommand)]
@@ -125,6 +131,33 @@ enum ModuleCommands {
         /// Filter by module type (audit, triage, forensic, ...)
         #[arg(long)]
         kind: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum WorkflowCommands {
+    /// List defined workflows
+    List {
+        /// Workflows directory
+        #[arg(long, default_value = "workflows")]
+        dir: PathBuf,
+    },
+    /// Run a workflow by name (or path to a .toml file)
+    Run {
+        /// Workflow name or path
+        workflow: String,
+        /// Target override
+        #[arg(long)]
+        target: Option<String>,
+        /// Flag regex override
+        #[arg(long)]
+        flag_regex: Option<String>,
+        /// Workflows directory
+        #[arg(long, default_value = "workflows")]
+        dir: PathBuf,
+        /// Output format
+        #[arg(long, default_value = "text")]
+        format: OutputFormat,
     },
 }
 
@@ -432,6 +465,54 @@ fn run() -> Result<ExitCode> {
                 Ok(ExitCode::from(1))
             }
         }
+
+        Commands::Workflow { command } => match command {
+            WorkflowCommands::List { dir } => {
+                let workflows = imi_workflow::list_workflows(dir)?;
+                if workflows.is_empty() {
+                    println!("No workflows found in {}", dir.display());
+                } else {
+                    println!("{:<24} {:<8} DESCRIPTION", "NAME", "STEPS");
+                    println!("{}", "-".repeat(60));
+                    for (_, w) in workflows {
+                        println!("{:<24} {:<8} {}", w.name, w.steps.len(), w.description);
+                    }
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            WorkflowCommands::Run {
+                workflow,
+                target,
+                flag_regex,
+                dir,
+                format,
+            } => {
+                let path = {
+                    let p = PathBuf::from(&workflow);
+                    if p.exists() {
+                        p
+                    } else {
+                        dir.join(format!("{workflow}.toml"))
+                    }
+                };
+                let wf = imi_workflow::Workflow::load(&path)?;
+                let report = imi_workflow::run_workflow(
+                    &wf,
+                    &modules,
+                    target.as_deref(),
+                    flag_regex.as_deref(),
+                )?;
+                match format {
+                    OutputFormat::Text => println!("{}", report.to_text()),
+                    OutputFormat::Json => println!("{}", serde_json::to_string_pretty(&report)?),
+                }
+                if report.total_errors > 0 {
+                    Ok(ExitCode::from(2))
+                } else {
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        },
 
         Commands::Sandbox { command } => {
             let found = discover_modules(&modules)?;

@@ -8,6 +8,7 @@ members = [
   "crates/imi-installer",
   "crates/imi-web",
   "crates/imi-tui",
+  "crates/imi-workflow",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ imi-module-api = { path = "crates/imi-module-api" }
 imi-kernel = { path = "crates/imi-kernel" }
 imi-doctor = { path = "crates/imi-doctor" }
 imi-installer = { path = "crates/imi-installer" }
+imi-workflow = { path = "crates/imi-workflow" }
 
 # External
 anyhow = "1"

@@ -1,0 +1,16 @@
+# Triage pipeline — static analysis → decoding → audit
+name = "triage-pipeline"
+description = "Chain file triage, recursive decoding and audit analysis"
+target = "/etc/passwd"
+
+[[steps]]
+module = "rev-triage"
+
+[[steps]]
+module = "decoder-chain"
+
+[steps.config]
+depth = 4
+
+[[steps]]
+module = "python-audit"
