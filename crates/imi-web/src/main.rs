@@ -29,12 +29,15 @@ const STYLE_CSS: &str = include_str!("../static/style.css");
 struct Args {
     #[arg(long, default_value = "127.0.0.1:8080")]
     bind: std::net::SocketAddr,
-    #[arg(long, default_value = "modules")]
-    modules_dir: PathBuf,
-    #[arg(long, default_value = "profiles")]
-    profiles_dir: PathBuf,
-    #[arg(long, default_value = "reports")]
-    reports_dir: PathBuf,
+    /// Modules directory (default: bundled web-data next to the binary)
+    #[arg(long)]
+    modules_dir: Option<PathBuf>,
+    /// Profiles directory (default: bundled web-data next to the binary)
+    #[arg(long)]
+    profiles_dir: Option<PathBuf>,
+    /// Reports directory (default: bundled web-data next to the binary)
+    #[arg(long)]
+    reports_dir: Option<PathBuf>,
     /// Registry modules directory (default: --modules-dir)
     #[arg(long)]
     registry_dir: Option<PathBuf>,
@@ -147,11 +150,26 @@ struct ScanRequest {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let _ = std::fs::create_dir_all(&args.reports_dir);
+    let exe_dir = std::env::current_exe()?
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default();
+    let web_data = exe_dir.join("web-data");
+    let bundled = |name: &str| web_data.join(name);
+
+    let modules_dir = args.modules_dir.unwrap_or_else(|| bundled("modules"));
+    let profiles_dir = args.profiles_dir.unwrap_or_else(|| bundled("profiles"));
+    let reports_dir = args.reports_dir.unwrap_or_else(|| bundled("reports"));
+    let registry_dir = args
+        .registry_dir
+        .clone()
+        .unwrap_or_else(|| modules_dir.clone());
+
+    let _ = std::fs::create_dir_all(&reports_dir);
 
     // Reload previously saved reports so they survive restarts.
     let mut saved = HashMap::new();
-    if let Ok(entries) = std::fs::read_dir(&args.reports_dir) {
+    if let Ok(entries) = std::fs::read_dir(&reports_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().map(|e| e == "json").unwrap_or(false) {
@@ -170,14 +188,10 @@ async fn main() -> Result<()> {
     let (event_tx, _) = broadcast::channel::<ScanEvent>(64);
 
     let state = AppState {
-        modules_dir: Arc::new(RwLock::new(args.modules_dir.clone())),
-        profiles_dir: Arc::new(RwLock::new(args.profiles_dir.clone())),
-        reports_dir: Arc::new(RwLock::new(args.reports_dir.clone())),
-        registry_dir: Arc::new(RwLock::new(
-            args.registry_dir
-                .clone()
-                .unwrap_or_else(|| args.modules_dir.clone()),
-        )),
+        modules_dir: Arc::new(RwLock::new(modules_dir.clone())),
+        profiles_dir: Arc::new(RwLock::new(profiles_dir.clone())),
+        reports_dir: Arc::new(RwLock::new(reports_dir.clone())),
+        registry_dir: Arc::new(RwLock::new(registry_dir.clone())),
         job: Arc::new(RwLock::new(None)),
         events: event_tx.clone(),
         reports: Arc::new(RwLock::new(saved)),
@@ -196,13 +210,19 @@ async fn main() -> Result<()> {
         .route("/api/reports/:id", get(get_report))
         .route("/api/doctor/:id", post(doctor_handler))
         .route("/ws/scan", get(ws_handler))
+        .route("/api/paths", get(paths_handler))
         .route("/api/store", get(store_handler))
         .route("/api/store/install", post(store_install))
         .route("/api/store/remove", post(store_remove))
         .layer(middleware::from_fn_with_state(args.token.clone(), auth))
         .with_state(state);
 
-    println!("imi-web listening at http://{}", args.bind);
+    println!("imi-core web UI");
+    println!("  modules:  {}", modules_dir.display());
+    println!("  profiles: {}", profiles_dir.display());
+    println!("  reports:  {}", reports_dir.display());
+    println!("  registry: {}", registry_dir.display());
+    println!("  listening at http://{}", args.bind);
     let listener = tokio::net::TcpListener::bind(args.bind).await?;
     axum::serve(listener, app).await?;
     Ok(())
@@ -281,18 +301,45 @@ async fn stream_events(mut socket: WebSocket, mut rx: broadcast::Receiver<ScanEv
     }
 }
 
-async fn store_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<StoreEntry>>> {
+async fn paths_handler(State(state): State<AppState>) -> Json<ApiResponse<serde_json::Value>> {
+    let paths = serde_json::json!({
+        "modules": state.modules_dir.read().unwrap().to_string_lossy(),
+        "profiles": state.profiles_dir.read().unwrap().to_string_lossy(),
+        "reports": state.reports_dir.read().unwrap().to_string_lossy(),
+        "registry": state.registry_dir.read().unwrap().to_string_lossy(),
+    });
+    Json(ApiResponse {
+        ok: true,
+        data: paths,
+    })
+}
+
+async fn store_handler(State(state): State<AppState>) -> impl IntoResponse {
     let registry_dir = state.registry_dir.read().unwrap().clone();
     let modules_dir = state.modules_dir.read().unwrap().clone();
-    let index = imi_kernel::registry_index::RegistryIndex::from_modules_dir(&registry_dir)
-        .unwrap_or(imi_kernel::registry_index::RegistryIndex { modules: vec![] });
+    let index = match imi_kernel::registry_index::RegistryIndex::from_modules_dir(&registry_dir) {
+        Ok(index) => index,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::OK,
+                Json(ApiError {
+                    ok: false,
+                    error: format!(
+                        "registry index unavailable at {}: {e}",
+                        registry_dir.display()
+                    ),
+                }),
+            )
+                .into_response()
+        }
+    };
     let installed: Vec<String> = discover_modules(&modules_dir)
         .unwrap_or_default()
         .into_iter()
         .map(|m| m.manifest.id)
         .collect();
 
-    let data = index
+    let data: Vec<StoreEntry> = index
         .modules
         .into_iter()
         .map(|e| StoreEntry {
@@ -305,7 +352,11 @@ async fn store_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<St
             description: e.description,
         })
         .collect();
-    Json(ApiResponse { ok: true, data })
+    (
+        axum::http::StatusCode::OK,
+        Json(ApiResponse { ok: true, data }),
+    )
+        .into_response()
 }
 
 async fn store_install(

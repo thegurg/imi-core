@@ -80,6 +80,7 @@ Axum REST API:
 | `GET /` | Static single-page UI (HTML) |
 | `GET /app.js`, `/style.css` | Frontend assets |
 | `GET /api/health` | Health status |
+| `GET /api/paths` | Resolved modules/profiles/reports/registry paths |
 | `GET /ws/scan` | WebSocket stream of `ScanEvent`s |
 | `GET /api/modules` | Discovered modules |
 | `GET /api/profiles` | Available scan profiles |

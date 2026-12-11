@@ -67,7 +67,8 @@ run: release
 
 # Start the web UI
 web: release
-	$(CARGO) run --release -p imi-web -- --modules-dir $(MODULES)
+	@echo "Web data is bundled next to the binary by build.rs"
+	$(CARGO) run --release -p imi-web
 
 # Start the terminal UI
 tui: release

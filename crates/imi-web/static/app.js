@@ -114,9 +114,24 @@ $('refresh-modules').addEventListener('click', loadModules);
 
 // --- Store ---
 
+async function loadStorePaths() {
+  try {
+    const res = await API.get('/api/paths');
+    const p = res.data;
+    $('store-paths').textContent = `modules: ${p.modules} · profiles: ${p.profiles} · registry: ${p.registry}`;
+  } catch (e) {
+    $('store-paths').textContent = `Paths unavailable: ${e.message}`;
+  }
+}
+
 async function loadStore() {
   try {
+    await loadStorePaths();
     const res = await API.get('/api/store');
+    if (res.ok === false) {
+      $('store-body').innerHTML = `<tr><td colspan="7">${escapeHtml(res.error)}</td></tr>`;
+      return;
+    }
     const rows = res.data.map((m) => `
       <tr>
         <td><code>${escapeHtml(m.id)}</code></td>

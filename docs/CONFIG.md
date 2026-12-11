@@ -87,6 +87,20 @@ imi-core run container-demo --target test --runner container \
   --image alpine:3.20 --apply-seccomp --modules-dir modules
 ```
 
+### Web UI data directories
+
+`imi-web` bundles `modules/` and `profiles/` next to the binary at build time
+(`crates/imi-web/build.rs` → `target/<profile>/web-data/`). With no flags it
+resolves directories relative to the executable, so `./imi-web` works from any
+working directory. The Store tab displays the resolved paths, and `/api/paths`
+exposes them for scripting.
+
+```bash
+./target/release/imi-web                # uses bundled data
+imi-web --modules-dir /path/to/modules  # explicit override
+imi-web --registry-dir /path/to/catalog # separate registry catalog
+```
+
 Web UI authentication (for non-local binding):
 
 ```bash

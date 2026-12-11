@@ -15,6 +15,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Two shipped workflows: `triage-pipeline`, `audit-pipeline`
 
 ### Fixed
+- Web UI Store no longer appears empty when `imi-web` is launched with no flags:
+  modules/profiles/reports are bundled next to the binary by `build.rs` and
+  resolved relative to the executable, independent of the working directory
+- `/api/store` now reports a clear error instead of silently returning an empty list
+- Store tab shows the resolved module/registry paths
 - Audit: clippy warnings resolved across all crates
 - Audit: `container-demo` disabled in baseline profiles (was timing out pulling an image)
 - Audit: AppArmor profiles are now self-contained and use valid `deny network,` syntax;
