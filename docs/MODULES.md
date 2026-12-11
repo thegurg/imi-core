@@ -22,6 +22,7 @@ generated from the manifests. Each entry records:
 | `ctf/` | CTF utilities | decoder-chain, rsa-check |
 | `pwn/` | Exploit-facing ELF triage | pwn-checksec, rop-gadget, libc-identify |
 | `rev/` | Reverse-engineering triage | rev-triage |
+| `analytics/` | Heuristic classification and anomaly detection | url-classifier, log-anomaly |
 | `utility/` | Self-hosted / small tools, adapter demos | seeds, container-demo |
 
 ## 3. Future: separate `imi-modules` repository

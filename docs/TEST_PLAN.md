@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (31 tests)
+## 3. Current suite (31 tests + WebSocket/analytics manual checks)
 
 `imi-module-api` (3):
 - contract version stability
@@ -49,6 +49,10 @@ Cartesian product, plain strings).
 
 Manual M8 checks: web Store install/remove, `workflow list|run`, templated
 scan target producing one finding per expansion.
+
+Manual M9 checks: WebSocket `/ws/scan` receives scan_started/module_started/
+module_finished/scan_finished events; `url-classifier` and `log-anomaly`
+produce findings on sample inputs.
 
 ## 4. Manual verification
 

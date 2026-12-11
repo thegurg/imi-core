@@ -183,7 +183,43 @@ $('scan-form').addEventListener('submit', async (e) => {
   }
 });
 
+let scanWs = null;
+let wsCompleted = 0;
+let wsTotal = 0;
+
+function connectScanSocket() {
+  if (scanWs && scanWs.readyState <= 1) return;
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  scanWs = new WebSocket(`${scheme}//${location.host}/ws/scan`);
+  scanWs.onmessage = (event) => {
+    let msg;
+    try { msg = JSON.parse(event.data); } catch (e) { return; }
+    if (msg.type === 'connected') {
+      $('progress-text').textContent = 'Live progress connected.';
+      return;
+    }
+    if (msg.type === 'scan_started') {
+      wsCompleted = 0; wsTotal = msg.total_modules || 0;
+      $('progress-bar').style.width = '0%';
+    } else if (msg.type === 'module_started') {
+      wsTotal = msg.total || wsTotal;
+      $('progress-text').textContent = `Running ${msg.module_id} (${msg.index + 1}/${wsTotal})`;
+    } else if (msg.type === 'module_finished') {
+      wsCompleted += 1;
+      const pct = wsTotal ? Math.round((wsCompleted / wsTotal) * 100) : 0;
+      $('progress-bar').style.width = `${Math.min(pct, 100)}%`;
+      $('progress-text').textContent = `Completed ${msg.module_id}: ${msg.findings} findings (${wsCompleted}/${wsTotal})`;
+    } else if (msg.type === 'scan_finished') {
+      $('progress-bar').style.width = '100%';
+      $('progress-text').textContent = `Finished: ${msg.findings_total} findings, ${msg.errors} errors`;
+      loadReports(); loadStats();
+    }
+  };
+  scanWs.onclose = () => { scanWs = null; };
+}
+
 async function pollScan() {
+  connectScanSocket();
   try {
     const res = await API.get('/api/scan/status');
     const job = res.data;

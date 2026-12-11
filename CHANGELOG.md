@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- WebSocket `/ws/scan` live progress events in the web UI
+- Analytics pack: `url-classifier`, `log-anomaly` (new `analytics` module type)
 - Web UI Store tab: browser-based install/remove from the module registry
 - `imi-core workflow list|run` with sequential module chains and shared findings
 - Fuzztag-lite templates in scan targets (`{{int}}`, `{{list}}`, `{{file}}`, `{{env}}`)

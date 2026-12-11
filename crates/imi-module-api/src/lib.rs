@@ -50,6 +50,8 @@ pub enum ModuleType {
     Ctf,
     /// Self-hosted utility or general-purpose tool.
     Utility,
+    /// ML/statistical analytics and classification.
+    Analytics,
 }
 
 /// Execution mode. MVP implements only `Check`.

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""url-classifier — heuristic malicious-URL scoring for imi-core.
+
+Pure Python, no ML dependencies. Concept inspired by the SUTD Malicious URL
+Classification project; rules implemented from scratch. Scores a URL on
+structural risk indicators and emits a severity-graded finding.
+"""
+
+import ipaddress
+import json
+import re
+import sys
+from urllib.parse import urlparse
+
+SUSPICIOUS_TLDS = {"tk", "ml", "ga", "cf", "gq", "top", "xyz", "su", "cc"}
+SUSPICIOUS_WORDS = ["login", "verify", "account", "secure", "update", "free", "urgent", "password"]
+DANGEROUS_PATHS = ["/admin", "/wp-login.php", "/phpmyadmin", "/shell", "/.env", "/api/"]
+
+
+def finding(fid, severity, title, data, recommendation):
+    return {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "description": "Heuristic URL risk assessment.",
+        "evidence": {"observed": data[:500]},
+        "recommendation": recommendation,
+        "remediation": {"supported": False, "kind": "none"},
+        "tags": ["analytics", "url", "classification"],
+    }
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "url-classifier")
+    target = payload.get("target", {}) or {}
+    value = target.get("value") or ""
+
+    findings = []
+    errors = []
+
+    if not value:
+        errors.append({"code": "NO_TARGET", "message": "no URL supplied", "recoverable": True})
+    else:
+        try:
+            parsed = urlparse(value if "://" in value else "http://" + value)
+        except ValueError as exc:
+            errors.append({"code": "INVALID_URL", "message": str(exc), "recoverable": True})
+            parsed = None
+
+        if parsed:
+            indicators = []
+            host = parsed.hostname or ""
+            path = parsed.path or ""
+
+            if parsed.scheme == "http":
+                indicators.append("plain HTTP (no TLS)")
+            if "@" in parsed.netloc:
+                indicators.append("userinfo in URL (possible obfuscation)")
+            if len(host.split(".")) > 4:
+                indicators.append("excessive subdomains")
+            if re.search(r"xn--", host):
+                indicators.append("punycode / IDN host")
+            try:
+                ipaddress.ip_address(host)
+                indicators.append("IP address host (no domain name)")
+            except ValueError:
+                pass
+            tld = host.rsplit(".", 1)[-1].lower() if "." in host else ""
+            if tld in SUSPICIOUS_TLDS:
+                indicators.append(f"suspicious TLD .{tld}")
+            if any(word in (host + path).lower() for word in SUSPICIOUS_WORDS):
+                indicators.append("credential/phishing keywords")
+            if any(p in path.lower() for p in DANGEROUS_PATHS):
+                indicators.append("sensitive path pattern")
+            if len(value) > 120:
+                indicators.append("unusually long URL")
+
+            findings.append(finding(
+                "URL-001",
+                "high" if len(indicators) >= 4 else ("medium" if indicators else "info"),
+                f"URL risk assessment: {len(indicators)} indicator(s)",
+                f"url={value}; indicators={indicators}",
+                "Treat URLs with multiple indicators as high risk and verify in a sandbox." if indicators else "No structural risk indicators found."
+            ))
+            if indicators:
+                findings.append(finding(
+                    "URL-002", "low", "Risk indicators detail",
+                    "; ".join(indicators),
+                    "Investigate each indicator before visiting the URL."
+                ))
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "warning" if errors else "ok",
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

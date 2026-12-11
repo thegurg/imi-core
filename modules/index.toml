@@ -2,6 +2,26 @@
 # Generated from module manifests. Keep in sync when adding modules.
 
 [[modules]]
+id = "log-anomaly"
+category = "analytics"
+type = "analytics"
+version = "0.1.0"
+language = "python"
+path = "analytics/log-anomaly"
+description = "Statistical volume outliers, auth failures and injection patterns in logs"
+tags = ["analytics", "log", "anomaly"]
+
+[[modules]]
+id = "url-classifier"
+category = "analytics"
+type = "analytics"
+version = "0.1.0"
+language = "python"
+path = "analytics/url-classifier"
+description = "Heuristic malicious-URL risk scoring without ML dependencies"
+tags = ["analytics", "url", "classification"]
+
+[[modules]]
 id = "firewall-audit"
 category = "audit"
 type = "audit"

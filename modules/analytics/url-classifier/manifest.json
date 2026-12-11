@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0",
+  "id": "url-classifier",
+  "version": "0.1.0",
+  "name": "URL Classifier",
+  "description": "Heuristic malicious-URL risk scoring without ML dependencies",
+  "type": "analytics",
+  "entrypoint": "./bin/classify",
+  "category": "analytics",
+  "language": "python",
+  "supported_targets": [{"os": "linux"}],
+  "privileges": {"required": false, "mode": "unprivileged"},
+  "timeout_ms": 30000,
+  "tags": ["analytics", "url", "classification"],
+  "runner": "native"
+}

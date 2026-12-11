@@ -27,7 +27,7 @@ imi-workflow = { path = "crates/imi-workflow" }
 
 # External
 anyhow = "1"
-axum = "0.7"
+axum = { version = "0.7", features = ["ws"] }
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29"
 dirs = "5"

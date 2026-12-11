@@ -86,6 +86,14 @@ host's kernel not mounting the AppArmor securityfs (documented environment limit
 
 Ideas from Yakit/Yaklang (AGPL) reimplemented from scratch under MIT; no code copied.
 
+## M9 — Live progress + analytics ✅
+- [x] WebSocket `/ws/scan` streams ScanEvents live to the web UI (REST polling kept as fallback)
+- [x] Analytics pack: `url-classifier` (heuristic URL risk) and `log-anomaly` (volume/auth/injection patterns)
+- [x] New `analytics` module type in the contract
+
+Ideas from the SUTD projects (NSL-KDD / URL classification) reimplemented as
+dependency-free heuristic modules under MIT.
+
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)
 - [-] EDR/SIEM replacement

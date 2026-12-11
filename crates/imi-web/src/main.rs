@@ -4,6 +4,7 @@
 //! API for modules, profiles, scans, progress, reports, and doctor checks.
 
 use anyhow::Result;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Request, State};
 use axum::http::header;
 use axum::middleware::{self, Next};
@@ -17,6 +18,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::broadcast;
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 const APP_JS: &str = include_str!("../static/app.js");
@@ -41,14 +43,30 @@ struct Args {
     token: Option<String>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct AppState {
     modules_dir: Arc<RwLock<PathBuf>>,
     profiles_dir: Arc<RwLock<PathBuf>>,
     reports_dir: Arc<RwLock<PathBuf>>,
     registry_dir: Arc<RwLock<PathBuf>>,
     job: Arc<RwLock<Option<Job>>>,
+    events: broadcast::Sender<ScanEvent>,
     reports: Arc<RwLock<HashMap<String, ScanReport>>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        let (events, _) = broadcast::channel(64);
+        Self {
+            modules_dir: Arc::new(RwLock::new(PathBuf::new())),
+            profiles_dir: Arc::new(RwLock::new(PathBuf::new())),
+            reports_dir: Arc::new(RwLock::new(PathBuf::new())),
+            registry_dir: Arc::new(RwLock::new(PathBuf::new())),
+            job: Arc::new(RwLock::new(None)),
+            events,
+            reports: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -149,6 +167,8 @@ async fn main() -> Result<()> {
         }
     }
 
+    let (event_tx, _) = broadcast::channel::<ScanEvent>(64);
+
     let state = AppState {
         modules_dir: Arc::new(RwLock::new(args.modules_dir.clone())),
         profiles_dir: Arc::new(RwLock::new(args.profiles_dir.clone())),
@@ -159,6 +179,7 @@ async fn main() -> Result<()> {
                 .unwrap_or_else(|| args.modules_dir.clone()),
         )),
         job: Arc::new(RwLock::new(None)),
+        events: event_tx.clone(),
         reports: Arc::new(RwLock::new(saved)),
     };
 
@@ -174,6 +195,7 @@ async fn main() -> Result<()> {
         .route("/api/reports", get(list_reports))
         .route("/api/reports/:id", get(get_report))
         .route("/api/doctor/:id", post(doctor_handler))
+        .route("/ws/scan", get(ws_handler))
         .route("/api/store", get(store_handler))
         .route("/api/store/install", post(store_install))
         .route("/api/store/remove", post(store_remove))
@@ -235,6 +257,29 @@ async fn style_css() -> impl IntoResponse {
 }
 
 // --- API ---
+
+/// WebSocket endpoint streaming live ScanEvents to the browser.
+async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| stream_events(socket, state.events.subscribe()))
+}
+
+async fn stream_events(mut socket: WebSocket, mut rx: broadcast::Receiver<ScanEvent>) {
+    let _ = socket
+        .send(Message::Text(r#"{"type":"connected"}"#.to_string()))
+        .await;
+    loop {
+        match rx.recv().await {
+            Ok(event) => {
+                let text = serde_json::to_string(&event).unwrap_or_default();
+                if socket.send(Message::Text(text)).await.is_err() {
+                    break;
+                }
+            }
+            Err(broadcast::error::RecvError::Closed) => break,
+            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+        }
+    }
+}
 
 async fn store_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<StoreEntry>>> {
     let registry_dir = state.registry_dir.read().unwrap().clone();
@@ -430,6 +475,8 @@ async fn start_scan(
                 audit_log_path: None,
             },
             |event| {
+                // Broadcast to all connected WebSocket clients.
+                let _ = state2.events.send(event.clone());
                 let mut guard = state2.job.write().unwrap();
                 if let Some(job) = guard.as_mut() {
                     match event {

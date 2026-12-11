@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""log-anomaly — statistical/pattern log analysis for imi-core.
+
+Pure Python, no ML dependencies. Concept inspired by the SUTD Network Anomaly
+Detection and Data Analytics projects; implemented from scratch. Analyses a
+log file (or text) for volume outliers, auth failures and injection patterns.
+"""
+
+import json
+import re
+import sys
+from collections import Counter
+
+
+def finding(fid, severity, title, data, recommendation):
+    return {
+        "id": fid,
+        "severity": severity,
+        "title": title,
+        "description": "Anomalous pattern observed in log data.",
+        "evidence": {"observed": data[:500]},
+        "recommendation": recommendation,
+        "remediation": {"supported": False, "kind": "none"},
+        "tags": ["analytics", "log", "anomaly"],
+    }
+
+
+IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+ATTACK_RE = re.compile(r"(\bunion\s+select\b|<\s*script\b|\.\./|%27|' or '1'='1|\bcmd=|/etc/passwd)", re.I)
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    module_id = payload.get("module_id", "log-anomaly")
+    target = payload.get("target", {}) or {}
+    value = target.get("value") or ""
+
+    findings = []
+    errors = []
+
+    if not value:
+        errors.append({"code": "NO_TARGET", "message": "no log target supplied", "recoverable": True})
+    else:
+        try:
+            with open(value, "r", encoding="utf-8", errors="replace") as f:
+                lines = [line.strip() for line in f if line.strip()][:20000]
+        except OSError:
+            lines = [line.strip() for line in value.splitlines() if line.strip()]
+
+        if lines:
+            ips = Counter()
+            for line in lines:
+                match = IP_RE.search(line)
+                if match:
+                    ips[match.group(0)] += 1
+
+            if ips:
+                mean = sum(ips.values()) / len(ips)
+                outliers = [(ip, count) for ip, count in ips.items() if count > max(10, mean * 3)]
+                findings.append(finding(
+                    "LOG-001", "info", "Request volume distribution",
+                    f"{len(lines)} lines, {len(ips)} distinct IPs, mean={mean:.1f}",
+                    "Review high-volume sources for scanning or brute-force activity."
+                ))
+                for ip, count in outliers[:10]:
+                    findings.append(finding(
+                        "LOG-002", "high", f"Volume outlier: {ip}",
+                        f"{count} requests (mean {mean:.1f}, {count / max(mean, 1):.1f}x)",
+                        "Investigate this source and rate-limit if malicious."
+                    ))
+
+            failures = [l for l in lines if re.search(r"\b(401|403|failed|invalid|unauthorized)\b", l, re.I)]
+            if failures:
+                findings.append(finding(
+                    "LOG-003", "medium" if len(failures) > 20 else "low",
+                    "Authentication failures observed",
+                    f"{len(failures)} lines with failure indicators",
+                    "Check for brute-force patterns and enforce account lockout."
+                ))
+
+            attacks = [l for l in lines if ATTACK_RE.search(l)]
+            if attacks:
+                findings.append(finding(
+                    "LOG-004", "high", "Injection/path-traversal patterns detected",
+                    "; ".join(attacks[:5]),
+                    "Block these requests and verify the application is patched."
+                ))
+        else:
+            errors.append({"code": "EMPTY_LOG", "message": "no log lines to analyse", "recoverable": True})
+
+    out = {
+        "contract_version": payload.get("contract_version", "1.0"),
+        "module_id": module_id,
+        "module_version": "0.1.0",
+        "status": "warning" if errors else "ok",
+        "findings": findings,
+        "errors": errors,
+    }
+    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

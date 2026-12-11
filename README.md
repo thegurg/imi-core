@@ -31,6 +31,8 @@ One kernel. Any language. Any tool. Safe execution.
 - **Two interfaces** — Web UI (axum REST API + Store tab) and TUI (ratatui)
 - **Workflows** — sequential module chains with shared findings
 - **Fuzztag-lite** — `{{int(1-10)}}`, `{{file(...)}}`, `{{env:VAR}}` target templates
+- **Live progress** — WebSocket event stream in the web UI
+- **Analytics pack** — dependency-free URL classification and log anomaly detection
 
 ---
 
@@ -94,6 +96,7 @@ imi-core/
 │   ├── forensic/         # nvox, gethisengine, exiftool, binwalk bridges
 │   ├── recon/            # findarat bridge (authorization-gated)
 │   ├── ctf/              # decoder-chain, rsa-check
+│   ├── analytics/        # url-classifier, log-anomaly
 │   └── utility/          # seeds service check
 ├── workflows/            # triage-pipeline.toml, audit-pipeline.toml
 ├── compliance/           # CIS control mapping
