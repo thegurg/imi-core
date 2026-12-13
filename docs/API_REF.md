@@ -48,6 +48,7 @@ Helpers: `build_input(module_id, target, config)`, `build_output(...)`.
 | `RegistryIndex`, `resolve_path`, `is_registry_id` | Module catalog / `plugin install <id>` |
 | `run_scan(ScanOptions)` | Full profile scan |
 | `run_scan_with_progress(opts, callback)` | Scan with `ScanEvent` callbacks |
+| `run_scan_with_progress_cancellable(opts, callback, should_cancel)` | Cancellable scan |
 | `ScanEvent` | `scan_started`, `module_started`, `module_finished`, `scan_finished` |
 | `Profile::load(path)` | Load TOML profile |
 | `ScanReport` / `ModuleReport` / `Summary` | Report model |
@@ -83,8 +84,10 @@ Axum REST API:
 | `GET /api/paths` | Resolved modules/profiles/reports/registry paths |
 | `GET /ws/scan` | WebSocket stream of `ScanEvent`s |
 | `GET /api/modules` | Discovered modules |
-| `GET /api/profiles` | Available scan profiles |
+| `GET /api/profiles` | Profiles with description, role and module list |
+| `GET /api/profiles/:name` | Detail for one profile |
 | `POST /api/scan` | Start scan (`{profile, target?, flag_regex?}`) → job id |
+| `POST /api/scan/cancel` | Request cancellation of the running scan |
 | `GET /api/scan/status` | Live job status + progress |
 | `GET /api/reports` | Saved report ids |
 | `GET /api/reports/:id` | Full `ScanReport` JSON |

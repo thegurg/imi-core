@@ -26,8 +26,22 @@ pub fn run_scan(opts: ScanOptions<'_>) -> anyhow::Result<ScanReport> {
 
 pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
     opts: ScanOptions<'_>,
-    mut on_event: F,
+    on_event: F,
 ) -> anyhow::Result<ScanReport> {
+    run_scan_with_progress_cancellable(opts, on_event, || false)
+}
+
+/// A scan that can be stopped between modules. When `should_cancel` returns
+/// true, remaining modules are reported as `skipped`.
+pub fn run_scan_with_progress_cancellable<F, C>(
+    opts: ScanOptions<'_>,
+    mut on_event: F,
+    mut should_cancel: C,
+) -> anyhow::Result<ScanReport>
+where
+    F: FnMut(ScanEvent),
+    C: FnMut() -> bool,
+{
     let started_at_ms = now_ms();
     let scan_id = format!("scan-{started_at_ms}");
 
@@ -67,6 +81,25 @@ pub fn run_scan_with_progress<F: FnMut(ScanEvent)>(
     let flag_regex = opts.flag_regex.or(profile.flag_regex.as_deref());
 
     for (index, m) in modules.into_iter().enumerate() {
+        if should_cancel() {
+            let skipped = ModuleReport {
+                module_id: m.manifest.id.clone(),
+                module_version: m.manifest.version.clone(),
+                status: ModuleStatus::Skipped,
+                findings: Vec::new(),
+                errors: Vec::new(),
+                duration_ms: 0,
+            };
+            on_event(ScanEvent::ModuleFinished {
+                module_id: skipped.module_id.clone(),
+                status: skipped.status.clone(),
+                duration_ms: 0,
+                findings: 0,
+                errors: 0,
+            });
+            reports.push(skipped);
+            continue;
+        }
         on_event(ScanEvent::ModuleStarted {
             module_id: m.manifest.id.clone(),
             index,

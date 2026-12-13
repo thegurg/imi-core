@@ -14,6 +14,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Fuzztag-lite templates in scan targets (`{{int}}`, `{{list}}`, `{{file}}`, `{{env}}`)
 - Two shipped workflows: `triage-pipeline`, `audit-pipeline`
 
+### Added
+- Guided Scan page (profile cards, target/flag help, module preview, live event log, inline results)
+- Stop button with cancellable scans (`run_scan_with_progress_cancellable` in kernel)
+- Rich `/api/profiles` data and `/api/profiles/:name`; `/api/scan/cancel`
+
 ### Fixed
 - Web UI Store no longer appears empty when `imi-web` is launched with no flags:
   modules/profiles/reports are bundled next to the binary by `build.rs` and

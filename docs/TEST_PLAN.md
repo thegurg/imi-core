@@ -16,7 +16,7 @@ reporting, and profile behavior.
 | Security | Path traversal, entrypoint escape, secret rules | contract tests + review |
 | Manual | Real scan, doctor, web UI | this document |
 
-## 3. Current suite (31 tests + WebSocket/analytics manual checks)
+## 3. Current suite (31 tests + WebSocket/analytics/UI manual checks)
 
 `imi-module-api` (3):
 - contract version stability
@@ -53,6 +53,10 @@ scan target producing one finding per expansion.
 Manual M9 checks: WebSocket `/ws/scan` receives scan_started/module_started/
 module_finished/scan_finished events; `url-classifier` and `log-anomaly`
 produce findings on sample inputs.
+
+Manual M10 checks: profile cards render with descriptions/module lists;
+Start → live event log → inline summary; Stop produces skipped modules and a
+report; "Open full report" jumps to Reports with the right report selected.
 
 ## 4. Manual verification
 

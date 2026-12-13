@@ -78,24 +78,55 @@
 
     <!-- Scan -->
     <section id="scan" class="panel">
-      <h2>Run a scan</h2>
-      <form id="scan-form" class="form">
-        <label>Profile
-          <select id="scan-profile"></select>
-        </label>
-        <label>Target (optional)
-          <input id="scan-target" type="text" placeholder="https://example.com or /path/to/file">
-        </label>
-        <label>Flag regex (optional)
-          <input id="scan-flag" type="text" placeholder="ctf\{.*\}">
-        </label>
-        <button class="btn primary" type="submit">Start scan</button>
-      </form>
-      <div class="panel-block">
-        <h3>Live progress</h3>
+      <div class="panel-head">
+        <h2>Run a scan</h2>
+        <span id="scan-phase" class="chip">Ready</span>
+      </div>
+      <p class="muted">Pick a profile, optionally set a target, then start. Progress appears live below.</p>
+
+      <div class="wizard-step">
+        <div class="step-head"><span class="step-num">1</span><div><h3>Choose a profile</h3><p class="muted">A profile decides which modules run and with what settings.</p></div></div>
+        <div id="profile-cards" class="profile-cards"><div class="muted">Loading profiles…</div></div>
+      </div>
+
+      <div class="wizard-step">
+        <div class="step-head"><span class="step-num">2</span><div><h3>Target <span class="muted">(optional)</span></h3><p class="muted">Leave empty for a local host audit. Enter a URL, file path or host for triage/CTF modules.</p></div></div>
+        <input id="scan-target" class="wide-input" type="text" placeholder="https://example.com or /etc/passwd">
+        <div class="chips">
+          <button class="chip sample-target" data-value="https://example.com">https://example.com</button>
+          <button class="chip sample-target" data-value="/etc/passwd">/etc/passwd</button>
+          <button class="chip sample-target" data-value="{{int(1-10)}}">{{int(1-10)}}</button>
+        </div>
+        <p class="hint">Templates supported: {{int(1-10)}}, {{list(a,b)}}, {{file(path)}}, {{env:VAR}}</p>
+      </div>
+
+      <div class="wizard-step">
+        <div class="step-head"><span class="step-num">3</span><div><h3>Flag regex <span class="muted">(optional)</span></h3><p class="muted">Used by CTF and forensic modules to find flags. Example: ctf{.*}</p></div></div>
+        <input id="scan-flag" class="wide-input" type="text" placeholder="ctf{.*}">
+      </div>
+
+      <div class="panel-block" id="scan-preview">
+        <h3>What will run</h3>
+        <div id="preview-modules" class="chips"><span class="muted">Select a profile above.</span></div>
+        <div class="button-row">
+          <button id="scan-start" class="btn primary" disabled>Start scan</button>
+          <button id="scan-cancel" class="btn" disabled>Stop scan</button>
+        </div>
+      </div>
+
+      <div class="panel-block" id="scan-progress-block" style="display:none">
+        <div class="progress-head"><h3>Live progress</h3><span id="progress-percent" class="chip">0%</span></div>
         <div class="progress"><div id="progress-bar" class="progress-fill"></div></div>
-        <div id="progress-text" class="muted">No scan running.</div>
-        <pre id="scan-output" class="output"></pre>
+        <div id="progress-text" class="muted">Preparing scan…</div>
+        <div id="event-log" class="event-log"></div>
+        <details class="debug-toggle"><summary>Debug (raw JSON)</summary><pre id="scan-output" class="output"></pre></details>
+      </div>
+
+      <div class="panel-block" id="scan-result-block" style="display:none">
+        <h3>Scan complete</h3>
+        <div id="result-summary" class="cards"></div>
+        <div id="result-findings" class="result-findings"></div>
+        <div class="button-row"><button id="open-report" class="btn primary">Open full report</button></div>
       </div>
     </section>
 

@@ -94,6 +94,15 @@ Ideas from Yakit/Yaklang (AGPL) reimplemented from scratch under MIT; no code co
 Ideas from the SUTD projects (NSL-KDD / URL classification) reimplemented as
 dependency-free heuristic modules under MIT.
 
+## M10 — Scan UX ✅
+- [x] Guided 3-step Scan page: profile cards, target help + example chips, flag regex help
+- [x] "What will run" preview from profile module list
+- [x] Human-readable live progress with event log; raw JSON behind Debug toggle
+- [x] Inline severity summary + top findings after scan with "Open full report" button
+- [x] Stop button with cancellable scan (`run_scan_with_progress_cancellable`)
+- [x] Rich profiles API (`description`, role, module list) + `/api/profiles/:name`
+- [x] Clear empty/error states
+
 ## Non-goals (for now)
 - [-] Automatic remediation / `apply` mode (contract reserves the fields)
 - [-] EDR/SIEM replacement

@@ -16,7 +16,9 @@ pub mod sandbox;
 pub mod templating;
 pub mod validate;
 
-pub use audit::{run_scan, run_scan_with_progress, ScanOptions};
+pub use audit::{
+    run_scan, run_scan_with_progress, run_scan_with_progress_cancellable, ScanOptions,
+};
 pub use config::{load_config, Config};
 pub use integrity::verify_module;
 pub use profiles::{ModuleProfileConfig, Profile};

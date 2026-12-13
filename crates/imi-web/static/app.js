@@ -168,39 +168,84 @@ $('refresh-store').addEventListener('click', loadStore);
 
 // --- Scan ---
 
-async function loadProfiles() {
-  try {
-    const res = await API.get('/api/profiles');
-    $('scan-profile').innerHTML = res.data
-      .map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)} (${escapeHtml(p.role)}, ${p.modules} modules)</option>`)
-      .join('') || '<option value="">No profiles found</option>';
-  } catch (e) {
-    console.error(e);
-  }
-}
-
-$('scan-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const profile = $('scan-profile').value;
-  if (!profile) { alert('No profile selected'); return; }
-  $('scan-output').textContent = `Starting scan with profile ${profile}…`;
-  $('progress-bar').style.width = '0%';
-  try {
-    const res = await API.post('/api/scan', {
-      profile,
-      target: $('scan-target').value || null,
-      flag_regex: $('scan-flag').value || null,
-    });
-    $('scan-output').textContent = `Scan job ${res.data} started.`;
-    pollScan();
-  } catch (err) {
-    $('scan-output').textContent = `Error: ${err.message}`;
-  }
-});
-
+let selectedProfile = null;
+let currentReportId = null;
 let scanWs = null;
 let wsCompleted = 0;
 let wsTotal = 0;
+let scanPollTimer = null;
+
+async function loadProfiles() {
+  try {
+    const res = await API.get('/api/profiles');
+    const profiles = res.data;
+    if (!profiles.length) {
+      $('profile-cards').innerHTML = '<p class="muted">No profiles found. Add a .toml file to the profiles directory.</p>';
+      return;
+    }
+    $('profile-cards').innerHTML = profiles.map((p) => `
+      <button class="profile-card" data-profile="${escapeHtml(p.name)}">
+        <div class="profile-card-title">${escapeHtml(p.name)}</div>
+        <div class="profile-card-role">${escapeHtml(p.role || 'general')}</div>
+        <div class="profile-card-desc">${escapeHtml(p.description)}</div>
+        <div class="profile-card-meta">${p.modules} module(s) · ${p.path}</div>
+      </button>`).join('');
+    document.querySelectorAll('[data-profile]').forEach((card) => {
+      card.addEventListener('click', () => selectProfile(profiles.find((p) => p.name === card.dataset.profile)));
+    });
+  } catch (e) {
+    $('profile-cards').innerHTML = `<p class="muted">Error loading profiles: ${escapeHtml(e.message)}</p>`;
+  }
+}
+
+function selectProfile(profile) {
+  selectedProfile = profile;
+  document.querySelectorAll('[data-profile]').forEach((c) => {
+    c.classList.toggle('selected', c.dataset.profile === profile.name);
+  });
+  renderPreview();
+  $('scan-start').disabled = false;
+  $('scan-phase').textContent = 'Ready';
+}
+
+function renderPreview() {
+  if (!selectedProfile) {
+    $('preview-modules').innerHTML = '<span class="muted">Select a profile above.</span>';
+    return;
+  }
+  const list = selectedProfile.module_list || [];
+  $('preview-modules').innerHTML = list.length
+    ? list.map((m) => `<span class="chip module-chip ${m.enabled ? '' : 'disabled'}">${escapeHtml(m.id)}${m.enabled ? '' : ' (off)'}</span>`).join('')
+    : '<span class="muted">No module overrides — all discovered modules will run.</span>';
+}
+
+document.querySelectorAll('.sample-target').forEach((chip) => {
+  chip.addEventListener('click', () => { $('scan-target').value = chip.dataset.value; });
+});
+
+function appendEvent(text, cls = '') {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  $('event-log').appendChild(line);
+  $('event-log').scrollTop = $('event-log').scrollHeight;
+}
+
+function resetScanUI() {
+  currentReportId = null;
+  $('preview-modules').style.display = '';
+  $('scan-progress-block').style.display = 'block';
+  $('scan-result-block').style.display = 'none';
+  $('preview-modules').style.display = 'none';
+  $('event-log').innerHTML = '';
+  $('progress-bar').style.width = '0%';
+  $('progress-percent').textContent = '0%';
+  $('progress-text').textContent = 'Preparing scan…';
+  $('scan-output').textContent = '';
+  $('scan-start').disabled = true;
+  $('scan-cancel').disabled = false;
+  $('scan-phase').textContent = 'Running';
+}
 
 function connectScanSocket() {
   if (scanWs && scanWs.readyState <= 1) return;
@@ -209,52 +254,123 @@ function connectScanSocket() {
   scanWs.onmessage = (event) => {
     let msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
-    if (msg.type === 'connected') {
-      $('progress-text').textContent = 'Live progress connected.';
-      return;
-    }
+    if (msg.type === 'connected') return;
     if (msg.type === 'scan_started') {
       wsCompleted = 0; wsTotal = msg.total_modules || 0;
+      appendEvent(`Scan started: ${msg.profile} (${wsTotal} modules)`);
       $('progress-bar').style.width = '0%';
+      $('progress-percent').textContent = '0%';
     } else if (msg.type === 'module_started') {
       wsTotal = msg.total || wsTotal;
       $('progress-text').textContent = `Running ${msg.module_id} (${msg.index + 1}/${wsTotal})`;
+      appendEvent(`→ ${msg.module_id}`);
     } else if (msg.type === 'module_finished') {
       wsCompleted += 1;
       const pct = wsTotal ? Math.round((wsCompleted / wsTotal) * 100) : 0;
       $('progress-bar').style.width = `${Math.min(pct, 100)}%`;
-      $('progress-text').textContent = `Completed ${msg.module_id}: ${msg.findings} findings (${wsCompleted}/${wsTotal})`;
+      $('progress-percent').textContent = `${pct}%`;
+      const cls = msg.errors ? 'ev-error' : (msg.findings ? 'ev-find' : '');
+      appendEvent(`✓ ${msg.module_id}: ${msg.findings} finding(s)${msg.errors ? `, ${msg.errors} error(s)` : ''} (${wsCompleted}/${wsTotal})`, cls);
     } else if (msg.type === 'scan_finished') {
+      appendEvent(`Finished: ${msg.findings_total} finding(s), ${msg.errors} error(s)`);
       $('progress-bar').style.width = '100%';
-      $('progress-text').textContent = `Finished: ${msg.findings_total} findings, ${msg.errors} errors`;
-      loadReports(); loadStats();
+      $('progress-percent').textContent = '100%';
+      $('progress-text').textContent = 'Scan finished.';
+      $('scan-cancel').disabled = true;
+      $('scan-phase').textContent = 'Complete';
+      fetchJobForReport();
     }
   };
   scanWs.onclose = () => { scanWs = null; };
 }
 
-async function pollScan() {
-  connectScanSocket();
+async function fetchJobForReport() {
   try {
     const res = await API.get('/api/scan/status');
     const job = res.data;
-    if (!job) return;
-    const pct = job.total ? Math.round((job.completed / job.total) * 100) : 0;
-    $('progress-bar').style.width = `${Math.min(pct, 100)}%`;
-    $('progress-text').textContent = job.running
-      ? `Running ${job.profile}: ${job.current_module || 'initializing'} (${job.completed}/${job.total})`
-      : (job.finished_at_ms ? `Finished: ${job.findings} findings${job.error ? ' · ' + job.error : ''}` : 'No scan running.');
     $('scan-output').textContent = JSON.stringify(job, null, 2);
-    if (job.running) {
-      setTimeout(pollScan, 500);
-    } else {
-      loadReports();
-      loadStats();
-    }
+    if (job && job.report_id) await finishScan(job.report_id, job);
   } catch (e) {
-    console.error(e);
+    $('progress-text').textContent = `Could not load result: ${e.message}`;
   }
 }
+
+async function finishScan(reportId, job) {
+  if (currentReportId === reportId) return;
+  currentReportId = reportId;
+  try {
+    const report = await (await fetch(`/api/reports/${encodeURIComponent(reportId)}`)).json();
+    const bySev = report.summary.findings_by_severity || {};
+    $('result-summary').innerHTML = Object.entries(bySev)
+      .map(([sev, count]) => `<div class="card"><div class="card-label">${escapeHtml(sev)}</div><div class="card-value">${count}</div></div>`)
+      .join('') + `<div class="card"><div class="card-label">Errors</div><div class="card-value">${report.summary.error}</div></div>`;
+
+    const all = [];
+    report.modules.forEach((m) => m.findings.forEach((f) => all.push({ ...f, module: m.module_id })));
+    $('result-findings').innerHTML = all.length
+      ? `<h3>Top findings</h3>` + all.slice(0, 8).map((f) => `
+          <div class="result-finding">
+            <span class="sev sev-${escapeHtml(String(f.severity).toLowerCase())}">${escapeHtml(f.severity)}</span>
+            <span class="rf-id">${escapeHtml(f.module)}:${escapeHtml(f.id)}</span>
+            <span>${escapeHtml(f.title)}</span>
+          </div>`).join('')
+      : '<p class="muted">No findings.</p>';
+    if (job && job.error) appendEvent(job.error, 'ev-error');
+    $('scan-result-block').style.display = 'block';
+  } catch (e) {
+    $('progress-text').textContent = `Could not load report: ${e.message}`;
+  }
+}
+
+async function startScan() {
+  if (!selectedProfile) { alert('Please select a profile first.'); return; }
+  resetScanUI();
+  try {
+    const res = await API.post('/api/scan', {
+      profile: selectedProfile.name,
+      target: $('scan-target').value || null,
+      flag_regex: $('scan-flag').value || null,
+    });
+    connectScanSocket();
+    $('progress-text').textContent = `Job ${res.data} queued…`;
+    appendEvent(`Submitted job ${res.data}`);
+    if (scanPollTimer) clearInterval(scanPollTimer);
+    scanPollTimer = setInterval(async () => {
+      try {
+        const status = await API.get('/api/scan/status');
+        const job = status.data;
+        if (job && !job.running && job.finished_at_ms) {
+          clearInterval(scanPollTimer); scanPollTimer = null;
+          if (job.report_id && !currentReportId) await finishScan(job.report_id, job);
+        }
+      } catch (e) { /* ignore transient poll errors */ }
+    }, 1000);
+  } catch (err) {
+    $('progress-text').textContent = `Error: ${err.message}`;
+    appendEvent(`Error: ${err.message}`, 'ev-error');
+    $('scan-start').disabled = false;
+    $('scan-cancel').disabled = true;
+  }
+}
+
+$('scan-start').addEventListener('click', startScan);
+$('scan-cancel').addEventListener('click', async () => {
+  try {
+    await API.post('/api/scan/cancel');
+    appendEvent('Stop requested…', 'ev-error');
+    $('scan-cancel').disabled = true;
+  } catch (e) {
+    appendEvent(`Stop failed: ${e.message}`, 'ev-error');
+  }
+});
+
+function openReport(id) {
+  document.querySelector('[data-tab="reports"]').click();
+  loadReport(id);
+}
+$('open-report').addEventListener('click', () => {
+  if (currentReportId) openReport(currentReportId);
+});
 
 // --- Reports ---
 
@@ -314,5 +430,6 @@ loadStats();
 loadModules();
 loadStore();
 loadProfiles();
+renderPreview();
 loadReports();
 setInterval(loadHealth, 10000);

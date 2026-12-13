@@ -12,10 +12,11 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use clap::Parser;
-use imi_kernel::{discover_modules, run_scan_with_progress, ScanEvent, ScanReport};
+use imi_kernel::{discover_modules, run_scan_with_progress_cancellable, ScanEvent, ScanReport};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
@@ -54,6 +55,7 @@ struct AppState {
     registry_dir: Arc<RwLock<PathBuf>>,
     job: Arc<RwLock<Option<Job>>>,
     events: broadcast::Sender<ScanEvent>,
+    cancel: Arc<AtomicBool>,
     reports: Arc<RwLock<HashMap<String, ScanReport>>>,
 }
 
@@ -67,6 +69,7 @@ impl Default for AppState {
             registry_dir: Arc::new(RwLock::new(PathBuf::new())),
             job: Arc::new(RwLock::new(None)),
             events,
+            cancel: Arc::new(AtomicBool::new(false)),
             reports: Arc::new(RwLock::new(HashMap::new())),
         }
     }
@@ -119,7 +122,16 @@ struct ProfileInfo {
     name: String,
     path: String,
     role: String,
+    description: String,
     modules: usize,
+    module_list: Vec<ProfileModule>,
+}
+
+#[derive(Serialize, Clone)]
+struct ProfileModule {
+    id: String,
+    module_type: String,
+    enabled: bool,
 }
 
 #[derive(Serialize)]
@@ -194,6 +206,7 @@ async fn main() -> Result<()> {
         registry_dir: Arc::new(RwLock::new(registry_dir.clone())),
         job: Arc::new(RwLock::new(None)),
         events: event_tx.clone(),
+        cancel: Arc::new(AtomicBool::new(false)),
         reports: Arc::new(RwLock::new(saved)),
     };
 
@@ -211,6 +224,8 @@ async fn main() -> Result<()> {
         .route("/api/doctor/:id", post(doctor_handler))
         .route("/ws/scan", get(ws_handler))
         .route("/api/paths", get(paths_handler))
+        .route("/api/scan/cancel", post(cancel_scan))
+        .route("/api/profiles/:name", get(profile_detail_handler))
         .route("/api/store", get(store_handler))
         .route("/api/store/install", post(store_install))
         .route("/api/store/remove", post(store_remove))
@@ -439,13 +454,40 @@ async fn modules_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<
 
 async fn profiles_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec<ProfileInfo>>> {
     let dir = state.profiles_dir.read().unwrap().clone();
+    let data = load_profiles(&dir);
+    Json(ApiResponse { ok: true, data })
+}
+
+fn load_profiles(dir: &std::path::Path) -> Vec<ProfileInfo> {
     let mut data = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().map(|e| e == "toml").unwrap_or(false) {
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     let profile: imi_kernel::Profile = toml::from_str(&content).unwrap_or_default();
+                    let value: toml::Value =
+                        toml::from_str(&content).unwrap_or(toml::Value::Boolean(false));
+                    let description = value
+                        .get("description")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| match profile.target_role.as_str() {
+                            "desktop" => "Local Linux desktop baseline audit".to_string(),
+                            "server" => "Local Linux server baseline audit".to_string(),
+                            "investigator" => "Forensic and reconnaissance bridges".to_string(),
+                            other if !other.is_empty() => format!("{other} baseline profile"),
+                            _ => "Security audit profile".to_string(),
+                        });
+                    let module_list: Vec<ProfileModule> = profile
+                        .modules
+                        .iter()
+                        .map(|(id, cfg)| ProfileModule {
+                            id: id.clone(),
+                            module_type: "module".to_string(),
+                            enabled: cfg.enabled,
+                        })
+                        .collect();
                     data.push(ProfileInfo {
                         name: if profile.profile.is_empty() {
                             path.file_stem()
@@ -457,14 +499,49 @@ async fn profiles_handler(State(state): State<AppState>) -> Json<ApiResponse<Vec
                         },
                         path: path.to_string_lossy().to_string(),
                         role: profile.target_role.clone(),
-                        modules: profile.modules.len(),
+                        description,
+                        modules: module_list.len(),
+                        module_list,
                     });
                 }
             }
         }
     }
     data.sort_by(|a, b| a.name.cmp(&b.name));
-    Json(ApiResponse { ok: true, data })
+    data
+}
+
+async fn cancel_scan(State(state): State<AppState>) -> Json<ApiResponse<&'static str>> {
+    state.cancel.store(true, Ordering::SeqCst);
+    Json(ApiResponse {
+        ok: true,
+        data: "cancel requested",
+    })
+}
+
+async fn profile_detail_handler(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    let dir = state.profiles_dir.read().unwrap().clone();
+    match load_profiles(&dir).into_iter().find(|p| p.name == name) {
+        Some(profile) => (
+            axum::http::StatusCode::OK,
+            Json(ApiResponse {
+                ok: true,
+                data: profile,
+            }),
+        )
+            .into_response(),
+        None => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(ApiError {
+                ok: false,
+                error: "profile not found".to_string(),
+            }),
+        )
+            .into_response(),
+    }
 }
 
 async fn start_scan(
@@ -507,6 +584,7 @@ async fn start_scan(
         finished_at_ms: None,
     };
     *state.job.write().unwrap() = Some(job);
+    state.cancel.store(false, Ordering::SeqCst);
 
     let state2 = state.clone();
     let profile_name = req.profile.clone();
@@ -517,7 +595,7 @@ async fn start_scan(
     let job_id = id.clone();
 
     tokio::task::spawn_blocking(move || {
-        let result = run_scan_with_progress(
+        let result = run_scan_with_progress_cancellable(
             imi_kernel::ScanOptions {
                 profile_path: &profile_path,
                 modules_dir: &modules_dir,
@@ -555,6 +633,7 @@ async fn start_scan(
                     }
                 }
             },
+            || state2.cancel.load(Ordering::SeqCst),
         );
 
         match result {
@@ -573,6 +652,9 @@ async fn start_scan(
                         job.running = false;
                         job.report_id = Some(report_id.clone());
                         job.finished_at_ms = Some(now_ms());
+                        if state2.cancel.load(Ordering::SeqCst) {
+                            job.error = Some("scan cancelled by user".to_string());
+                        }
                     }
                 }
             }
