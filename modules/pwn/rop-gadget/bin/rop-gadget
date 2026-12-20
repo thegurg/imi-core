@@ -49,7 +49,14 @@ def main():
     value = target.get("value") or ""
     config = payload.get("config", {}) or {}
     max_per_gadget = int(config.get("max_per_gadget", 5))
-    base = int(config.get("base", 0), 0) if config.get("base") else None
+    raw_base = config.get("base")
+    if raw_base in (None, ""):
+        base = None
+    elif isinstance(raw_base, int):
+        base = raw_base
+    else:
+        raw_base = str(raw_base)
+        base = int(raw_base, 16) if raw_base.lower().startswith("0x") else int(raw_base, 10)
 
     findings = []
     errors = []

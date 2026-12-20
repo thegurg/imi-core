@@ -12,5 +12,6 @@
   "privileges": {"required": false, "mode": "unprivileged"},
   "timeout_ms": 30000,
   "tags": ["pwn", "libc", "ctf", "rop"],
+  "doctor_cmd": "./bin/doctor.sh",
   "runner": "native"
 }

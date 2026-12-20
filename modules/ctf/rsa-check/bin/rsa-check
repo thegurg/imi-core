@@ -101,31 +101,50 @@ def main():
     value = target_obj.get("value") or ""
 
     text = value
+    negative_binary = False
     if value and len(value) < 4096:
         try:
-            with open(value, "r", encoding="utf-8", errors="replace") as f:
-                text = f.read()
+            with open(value, "rb") as f:
+                raw_bytes = f.read(1 << 20)
+            if b"\x00" in raw_bytes:
+                negative_binary = True
+            else:
+                text = raw_bytes.decode("utf-8", errors="replace")
         except OSError:
             pass
+    elif value and len(value) >= 4096:
+        negative_binary = True
 
-    nums = [int(x, 0) for x in re.findall(r"\b(0x[0-9a-fA-F]+|\d{2,})\b", text)]
+    nums = []
+    if not negative_binary:
+        for raw in re.findall(r"\b(0x[0-9a-fA-F]+|\d{2,})\b", text):
+            try:
+                nums.append(int(raw, 16) if raw.lower().startswith("0x") else int(raw, 10))
+            except ValueError:
+                pass
     findings = []
     errors = []
 
+    # RSA moduli are large; ignore tiny numbers (dates, counts, binary noise).
+    MIN_MODULUS = 1 << 16
+    candidates = [n for n in nums if n >= MIN_MODULUS][:12]
+
     # Common modulus: gcd across any pair of n-like numbers.
-    for i in range(min(len(nums), 12)):
-        for j in range(i + 1, min(len(nums), 12)):
-            g = math.gcd(nums[i], nums[j])
+    for i in range(len(candidates)):
+        for j in range(i + 1, len(candidates)):
+            g = math.gcd(candidates[i], candidates[j])
             if g > 1:
                 findings.append(finding(
                     "RSA-GCD",
                     "Common factor found (common modulus)",
-                    f"gcd({nums[i]}, {nums[j]}) = {g}",
+                    f"gcd({candidates[i]}, {candidates[j]}) = {g}",
                 ))
 
     # Treat triples (n, e, c) heuristically: use largest as n.
-    if len(nums) >= 3:
+    if len(nums) >= 3 and candidates:
         n, e, c = nums[0], nums[1], nums[2]
+        if n < MIN_MODULUS:
+            n = max(candidates)
         for label, n_candidate in [("n", n)]:
             # Small e exact root.
             root = iroot(c, e) if 1 < e < 128 else None
@@ -159,7 +178,7 @@ def main():
                     "Wiener attack succeeded",
                     f"d={d}, m -> {long_to_bytes(m)!r}",
                 ))
-    else:
+    elif not negative_binary:
         errors.append({
             "code": "INSUFFICIENT_DATA",
             "message": "fewer than 3 integers found in target",
@@ -167,16 +186,28 @@ def main():
         })
 
     if not findings:
-        findings.append({
-            "id": "RSA-000",
-            "severity": "info",
-            "title": "No RSA weakness detected",
-            "description": f"Parsed {len(nums)} integer(s); no attack succeeded.",
-            "evidence": {"observed": f"integers={nums[:6]}"},
-            "recommendation": "Try supplying n, e and c explicitly.",
-            "remediation": {"supported": False, "kind": "none"},
-            "tags": ["ctf", "crypto", "rsa"],
-        })
+        if negative_binary:
+            findings.append({
+                "id": "RSA-000",
+                "severity": "info",
+                "title": "Target is not a text file",
+                "description": "rsa-check expects a text file or string containing n/e/c integers.",
+                "evidence": {"observed": "binary or oversized target skipped"},
+                "recommendation": "Supply a text target with RSA parameters.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["ctf", "crypto", "rsa"],
+            })
+        else:
+            findings.append({
+                "id": "RSA-000",
+                "severity": "info",
+                "title": "No RSA weakness detected",
+                "description": f"Parsed {len(nums)} integer(s); no attack succeeded.",
+                "evidence": {"observed": f"integers={nums[:6]}"},
+                "recommendation": "Try supplying n, e and c explicitly.",
+                "remediation": {"supported": False, "kind": "none"},
+                "tags": ["ctf", "crypto", "rsa"],
+            })
 
     out = {
         "contract_version": payload.get("contract_version", "1.0"),

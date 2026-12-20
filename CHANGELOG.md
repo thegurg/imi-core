@@ -20,6 +20,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Rich `/api/profiles` data and `/api/profiles/:name`; `/api/scan/cancel`
 
 ### Fixed
+- `libc-identify`: `known-libcs.json` used invalid `0x` hex literals in JSON,
+  causing a `DATABASE_UNAVAILABLE` warning on every run; offsets are now
+  decimal integers and a doctor script validates the database
+- `rsa-check`: crashed on decimal numbers with leading zeros (e.g. `01`)
+  due to `int(x, 0)`; numbers are now parsed base-10/base-16 explicitly
+- `rsa-check`: skips binary files and ignores tiny numbers, eliminating
+  false-critical "common factor" findings on binaries (verified on live server)
+- `rop-gadget`: `config.base` now accepts integer, decimal or `0x` hex values
 - Web UI Store no longer appears empty when `imi-web` is launched with no flags:
   modules/profiles/reports are bundled next to the binary by `build.rs` and
   resolved relative to the executable, independent of the working directory
